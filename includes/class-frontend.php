@@ -715,21 +715,44 @@ final class Frontend {
 			return;
 		}
 		?>
-<!-- BSPE Connect: Intaker chat widget -->
+<!-- BSPE Connect: Intaker chat widget (loads on the first real interaction) -->
 <?php
-	// The optimizer opt-out attributes matter here: NitroPack (and other
-	// delay-JS optimizers) hold EVERY script until the first user
-	// interaction. On desktop that's an early mouse-move, so Intaker is
-	// long loaded before anyone clicks Chat — but on a phone the first
-	// interaction IS the tap on the Chat button, so without the exclusion
-	// Intaker only STARTS downloading at that tap and the button appears
-	// dead (the original iOS "Chat does nothing" bug).
+	// Intaker counts every browser that loads its widget as a visit, so
+	// loading it on page load let scrapers that drive a real Chrome use up
+	// the firm's visit allowance (moudgilinjurylaw.com, 29 Nov 2026: ~6,350
+	// proxy addresses in 30 minutes). The widget now loads on the first
+	// trusted pointer, touch, wheel, key or click event, never in a
+	// browser that reports itself automated (navigator.webdriver), and
+	// at once when the bar's Chat button calls BSPEConnectLoadChat().
+	// `scroll` is deliberately not a trigger: page scripts and scrapers
+	// scroll programmatically to fire lazy-loading.
+	//
+	// The optimizer opt-out attributes still matter: NitroPack (and other
+	// delay-JS optimizers) would otherwise hold this listener itself until
+	// the first interaction, so the first interaction would only arm it.
 ?>
-<script nitro-exclude nowprocket data-no-optimize="1" data-noptimize="1" data-no-defer="1">(function (w,d,s,v,odl){(w[v]=w[v]||{})['odl']=odl;
-var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;
-j.src='https://intaker.azureedge.net/widget/chat.min.js';
-f.parentNode.insertBefore(j,f);
-})(window, document, 'script', 'Intaker', '<?php echo esc_js( $odl ); ?>');</script>
+<script nitro-exclude nowprocket data-no-optimize="1" data-noptimize="1" data-no-defer="1">(function (w, d, odl) {
+	(w.Intaker = w.Intaker || {}).odl = odl;
+	var started = false;
+	var events = ['pointerdown', 'mousemove', 'touchstart', 'keydown', 'wheel', 'click'];
+	var opts = { capture: true, passive: true };
+	function load() {
+		if (started) { return; }
+		started = true;
+		for (var i = 0; i < events.length; i++) { w.removeEventListener(events[i], onUse, opts); }
+		var f = d.getElementsByTagName('script')[0], j = d.createElement('script');
+		j.async = true;
+		j.src = 'https://intaker.azureedge.net/widget/chat.min.js';
+		f.parentNode.insertBefore(j, f);
+	}
+	function onUse(e) {
+		if (e && e.isTrusted === false) { return; }
+		load();
+	}
+	w.BSPEConnectLoadChat = load;
+	if (w.navigator && w.navigator.webdriver) { return; }
+	for (var i = 0; i < events.length; i++) { w.addEventListener(events[i], onUse, opts); }
+})(window, document, '<?php echo esc_js( $odl ); ?>');</script>
 		<?php
 	}
 

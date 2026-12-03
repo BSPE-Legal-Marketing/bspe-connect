@@ -513,15 +513,22 @@
 			return;
 		}
 
+		// Since 3.9.2 the Intaker embed waits for the visitor's first real
+		// interaction before it downloads the widget. Start it now in case
+		// this tap (or a screen reader's bare click) is that first one.
+		if (typeof window.BSPEConnectLoadChat === 'function') {
+			try { window.BSPEConnectLoadChat(); } catch (e) { /* keep polling below */ }
+		}
+
 		if (!selectors.length) { return; }
 
 		// Provider script loads async — the launcher may not exist on the
-		// first try. Worse, delay-JS optimizers (NitroPack) hold third-party
-		// scripts until the FIRST user interaction: on a phone that first
-		// interaction is this very tap, so the provider only starts
-		// downloading now and can need several seconds on mobile networks to
-		// mount its launcher. Poll fast for the common case (2.5s at 250ms),
-		// then patiently at 1s for ~15s total before giving up.
+		// first try. When this tap is the visitor's first interaction (the
+		// embed above, or a delay-JS optimizer such as NitroPack on Intaker
+		// loaded by the theme or GTM), the provider only starts downloading
+		// now and can need several seconds on mobile networks to mount its
+		// launcher. Poll fast for the common case (2.5s at 250ms), then
+		// patiently at 1s for ~15s total before giving up.
 		var attempts = 0;
 		(function tryOpen() {
 			for (var i = 0; i < selectors.length; i++) {
