@@ -97,6 +97,10 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 		<?php if ( 'number' === $type ) : ?>
 			data-min="<?php echo esc_attr( null === ( $field['min'] ?? null ) ? '' : (string) $field['min'] ); ?>"
 			data-max="<?php echo esc_attr( null === ( $field['max'] ?? null ) ? '' : (string) $field['max'] ); ?>"
+			data-step="<?php echo esc_attr( null === ( $field['step'] ?? null ) ? '' : (string) $field['step'] ); ?>"
+		<?php endif; ?>
+		<?php if ( in_array( $type, [ 'text', 'textarea' ], true ) && ! empty( $field['minlength'] ) ) : ?>
+			data-minlength="<?php echo esc_attr( (string) $field['minlength'] ); ?>"
 		<?php endif; ?>
 		<?php if ( 'tel' === $type ) : ?>
 			data-phone-format="<?php echo esc_attr( (string) ( $field['phone_format'] ?? 'us' ) ); ?>"

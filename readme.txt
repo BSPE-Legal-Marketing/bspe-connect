@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.9.2
+Stable tag: 3.9.3
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.9.3 = Custom forms reject placeholder answers in required text fields, support minimum text lengths, and enforce configured number ranges and increments.
 
 = 3.9.2 = Intaker now loads on the visitor's first real interaction (pointer, touch, mouse wheel, key or click) instead of on page load, and never in a browser that reports itself automated. Intaker counts every browser that loads its widget as a visit, so scrapers driving a real Chrome were using up the firm's visit allowance. The bar's Chat button starts the download itself if it is pressed first, and keeps polling for the launcher as before. Scrolling alone does not load it, because page scripts and scrapers scroll programmatically.
 

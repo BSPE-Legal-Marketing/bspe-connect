@@ -849,6 +849,14 @@
 					err = i18n.required || 'This field is required.';
 				}
 			}
+		} else if (type === 'text' || type === 'textarea') {
+			var letters = value.match(/[\p{L}\p{N}]/gu) || [];
+			var minlength = Number(wrap.getAttribute('data-minlength'));
+			if (wrap.hasAttribute('data-required') && letters.length < 2) {
+				err = i18n.realAnswer || 'Please enter a real answer.';
+			} else if (minlength && Array.from(value).length < minlength) {
+				err = 'Please enter at least ' + minlength + ' characters.';
+			}
 		} else if (type === 'email') {
 			if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { err = i18n.email || 'Please enter a valid email address.'; }
 		} else if (type === 'tel') {
@@ -866,8 +874,12 @@
 			} else {
 				var min = wrap.getAttribute('data-min');
 				var max = wrap.getAttribute('data-max');
+				var step = Number(wrap.getAttribute('data-step'));
 				if ((min !== null && min !== '' && Number(n) < Number(min)) || (max !== null && max !== '' && Number(n) > Number(max))) {
 					err = i18n.range || 'Please enter a number in the allowed range.';
+				} else if (step > 0) {
+					var increments = (Number(n) - (min ? Number(min) : 0)) / step;
+					if (Math.abs(increments - Math.round(increments)) > 1e-7) { err = i18n.step || 'Please enter a valid number increment.'; }
 				}
 			}
 		}

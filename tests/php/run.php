@@ -74,6 +74,34 @@ eq( $derived['config']['steps'][0]['fields'][0]['key'], 'your_city', 'key derive
 eq( $derived['config']['steps'][0]['fields'][1]['options'], [ [ 'value' => '1', 'label' => 'One' ], [ 'value' => '2', 'label' => 'Two' ] ], 'options parsed + deduped' );
 check( count( $derived['warnings'] ) >= 2, 'warnings for derived key + no phone/email' );
 
+/* ---------- required real answers, minlength and number constraints */
+$rules = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
+	[ 'key' => 'name', 'type' => 'text', 'required' => true ],
+	[ 'key' => 'story', 'type' => 'textarea', 'required' => true, 'minlength' => 4 ],
+	[ 'key' => 'optional', 'type' => 'text' ],
+	[ 'key' => 'salary', 'type' => 'number', 'required' => true, 'min' => 1, 'max' => 100000, 'step' => 1 ],
+] ] ] ] );
+eq( $rules['errors'], [], 'rules schema valid' );
+$rule_cfg = $rules['config'];
+$base = [ 'name' => 'Al', 'story' => 'José', 'optional' => '.', 'salary' => '45000' ];
+eq( Custom_Form::collect( $base, $rule_cfg )['errors'], [], 'valid answers and optional punctuation accepted' );
+foreach ( [ '.', '  ..  ', '-' ] as $bad_answer ) {
+	$result = Custom_Form::collect( array_merge( $base, [ 'name' => $bad_answer ] ), $rule_cfg );
+	eq( $result['errors']['name'] ?? '', 'Please enter a real answer.', 'placeholder rejected: ' . $bad_answer );
+}
+foreach ( [ 'Al', 'José', 'n/a' ] as $name ) {
+	check( ! isset( Custom_Form::collect( array_merge( $base, [ 'name' => $name ] ), $rule_cfg )['errors']['name'] ), 'real name accepted: ' . $name );
+}
+check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => '.' ] ), $rule_cfg )['errors']['story'] ), 'textarea placeholder rejected' );
+check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => 'abc' ] ), $rule_cfg )['errors']['story'] ), 'textarea minlength enforced' );
+foreach ( [ '0', '100001', '1.5' ] as $number ) {
+	check( isset( Custom_Form::collect( array_merge( $base, [ 'salary' => $number ] ), $rule_cfg )['errors']['salary'] ), 'number constraint rejected: ' . $number );
+}
+foreach ( [ 0, 501, '1.5' ] as $length ) {
+	$invalid = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'a', 'type' => 'text', 'minlength' => $length ] ] ] ] ] );
+	check( ! empty( $invalid['errors'] ), 'invalid minlength rejected' );
+}
+
 /* ---------- collect */
 $good = [
 	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (555) 123-4567', 'email' => 'john@example.com',

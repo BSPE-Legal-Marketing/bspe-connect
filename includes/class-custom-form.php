@@ -162,6 +162,8 @@ final class Custom_Form {
 				$f['phone_format'] ?? '',
 				$f['min'] ?? null,
 				$f['max'] ?? null,
+				$f['step'] ?? null,
+				$f['minlength'] ?? null,
 			];
 		}
 		return 'c' . substr( md5( (string) wp_json_encode( $shape ) ), 0, 10 );
@@ -378,6 +380,14 @@ final class Custom_Form {
 			'default'     => self::clean_text( (string) ( $in['default'] ?? '' ), 500 ),
 		];
 
+		if ( in_array( $type, [ 'text', 'textarea' ], true ) && isset( $in['minlength'] ) && '' !== $in['minlength'] ) {
+			if ( ! is_scalar( $in['minlength'] ) || ! preg_match( '/^[0-9]+$/', (string) $in['minlength'] ) || (int) $in['minlength'] < 1 || (int) $in['minlength'] > 500 ) {
+				$errors[] = $path . '.minlength must be an integer from 1 to 500.';
+			} else {
+				$field['minlength'] = (int) $in['minlength'];
+			}
+		}
+
 		switch ( $type ) {
 			case 'select':
 			case 'radio':
@@ -401,6 +411,9 @@ final class Custom_Form {
 				$field['min']  = self::to_number_or_null( $in['min'] ?? null );
 				$field['max']  = self::to_number_or_null( $in['max'] ?? null );
 				$field['step'] = self::to_number_or_null( $in['step'] ?? null );
+				if ( null !== $field['step'] && $field['step'] <= 0 ) {
+					$errors[] = $path . '.step must be positive.';
+				}
 				if ( null !== $field['min'] && null !== $field['max'] && $field['min'] > $field['max'] ) {
 					$errors[] = $path . '.min is larger than max.';
 				}
@@ -608,6 +621,11 @@ final class Custom_Form {
 							$max = $field['max'] ?? null;
 							if ( ( null !== $min && $num < $min ) || ( null !== $max && $num > $max ) ) {
 								$error = self::range_message( $min, $max );
+							} elseif ( ! empty( $field['step'] ) && $field['step'] > 0 ) {
+								$steps = ( $num - ( $min ?? 0 ) ) / $field['step'];
+								if ( abs( $steps - round( $steps ) ) > 1e-7 ) {
+									$error = __( 'Please enter a valid number increment.', 'bspe-connect' );
+								}
 							}
 						}
 					}
@@ -658,6 +676,15 @@ final class Custom_Form {
 
 			if ( '' === $error && ! empty( $field['required'] ) && '' === trim( $value ) ) {
 				$error = self::required_message( $type );
+			}
+
+			if ( '' === $error && '' !== trim( $value ) && in_array( $type, [ 'text', 'textarea' ], true ) ) {
+				if ( ! empty( $field['required'] ) && preg_match_all( '/[\p{L}\p{N}]/u', $value ) < 2 ) {
+					$error = __( 'Please enter a real answer.', 'bspe-connect' );
+				} elseif ( ! empty( $field['minlength'] ) && mb_strlen( trim( $value ) ) < $field['minlength'] ) {
+					/* translators: %s: minimum number of characters. */
+					$error = sprintf( __( 'Please enter at least %s characters.', 'bspe-connect' ), $field['minlength'] );
+				}
 			}
 
 			if ( '' !== $error ) {
