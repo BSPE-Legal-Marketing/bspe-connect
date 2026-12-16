@@ -7,6 +7,7 @@ require __DIR__ . '/connect-stubs.php';
 $root = dirname( __DIR__, 2 );
 require $root . '/includes/class-settings.php';
 require $root . '/includes/class-real-value.php';
+require $root . '/includes/class-text-validation.php';
 require $root . '/includes/class-custom-form.php';
 require $root . '/includes/class-cache-purge.php';
 require $root . '/includes/class-elementor-import.php';
@@ -22,6 +23,8 @@ require __DIR__ . '/fixtures.php';
 
 use BSPE\Connect\Custom_Form;
 use BSPE\Connect\Elementor_Import;
+use BSPE\Connect\Form_Handler;
+use BSPE\Connect\Submissions;
 use BSPE\Connect\Webhook;
 use BSPE\Connect\Form_Api;
 use BSPE\Connect\Settings;
@@ -79,7 +82,72 @@ eq( $derived['config']['steps'][0]['fields'][0]['key'], 'your_city', 'key derive
 eq( $derived['config']['steps'][0]['fields'][1]['options'], [ [ 'value' => '1', 'label' => 'One' ], [ 'value' => '2', 'label' => 'Two' ] ], 'options parsed + deduped' );
 check( count( $derived['warnings'] ) >= 2, 'warnings for derived key + no phone/email' );
 
+/* ---------- required real answers, minlength and number constraints */
+$rules = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
+	[ 'key' => 'name', 'type' => 'text', 'required' => true ],
+	[ 'key' => 'story', 'type' => 'textarea', 'required' => true, 'minlength' => 4 ],
+	[ 'key' => 'optional', 'type' => 'text' ],
+	[ 'key' => 'salary', 'type' => 'number', 'required' => true, 'min' => 1, 'max' => 100000, 'step' => 1 ],
+] ] ] ] );
+eq( $rules['errors'], [], 'rules schema valid' );
+$rule_cfg = $rules['config'];
+$base = [ 'name' => 'Al', 'story' => 'José', 'optional' => '', 'salary' => '45000' ];
+eq( Custom_Form::collect( $base, $rule_cfg )['errors'], [], 'valid answers and optional empty accepted' );
+foreach ( [ '.', '-', 'X' ] as $bad_answer ) {
+	$result = Custom_Form::collect( array_merge( $base, [ 'name' => $bad_answer ] ), $rule_cfg );
+	eq( $result['errors']['name'] ?? '', 'Please enter a real answer, not a placeholder.', 'same placeholder policy for role-tagged names: ' . $bad_answer );
+}
+foreach ( [ 'Al', 'José', 'J', '李', '0' ] as $name ) {
+	check( ! isset( Custom_Form::collect( array_merge( $base, [ 'name' => $name ] ), $rule_cfg )['errors']['name'] ), 'unlisted answer accepted: ' . $name );
+}
+check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => '.' ] ), $rule_cfg )['errors']['story'] ), 'textarea placeholder rejected' );
+check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => 'abc' ] ), $rule_cfg )['errors']['story'] ), 'textarea minlength enforced' );
+foreach ( [ '0', '100001', '1.5' ] as $number ) {
+	check( isset( Custom_Form::collect( array_merge( $base, [ 'salary' => $number ] ), $rule_cfg )['errors']['salary'] ), 'number constraint rejected: ' . $number );
+}
+foreach ( [ 0, 501, '1.5' ] as $length ) {
+	$invalid = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'a', 'type' => 'text', 'minlength' => $length ] ] ] ] ] );
+	check( ! empty( $invalid['errors'] ), 'invalid minlength rejected' );
+}
+
 /* ---------- collect */
+$bt_salary = $cfg['steps'][2]['fields'][0];
+check( $bt_salary['required'] && null === $bt_salary['min'], 'BT fixture salary is required and has no minimum' );
+foreach ( [ '', '0', '$0.00' ] as $zero ) {
+	check( isset( Custom_Form::collect( [ 'salary' => $zero ], $cfg )['errors']['salary'] ), 'BT fixture refuses salary ' . $zero );
+}
+foreach ( [ true, false ] as $required ) {
+	foreach ( [ null, 0, 1, -1 ] as $min ) {
+		$number_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
+			[ 'key' => 'amount', 'type' => 'number', 'required' => $required, 'min' => $min ],
+		] ] ] ] )['config'];
+		foreach ( [ '0', '$0.00' ] as $zero ) {
+			eq( empty( Custom_Form::collect( [ 'amount' => $zero ], $number_cfg )['errors'] ), 0 === $min, 'only explicit min zero permits zero when filled' );
+		}
+		foreach ( [ '', " \t\u{00A0}" ] as $blank ) {
+			eq( empty( Custom_Form::collect( [ 'amount' => $blank ], $number_cfg )['errors'] ), ! $required, 'only optional numbers can be blank' );
+		}
+		foreach ( [ 'abc', '12abc', '$', '.', '--', '1e2' ] as $invalid ) {
+			check( isset( Custom_Form::collect( [ 'amount' => $invalid ], $number_cfg )['errors']['amount'] ), 'nonempty malformed number rejected: ' . $invalid );
+		}
+		eq( Custom_Form::collect( [ 'amount' => '$1,234.50' ], $number_cfg )['errors'], [], 'formatted currency still accepted' );
+	}
+}
+// The browser suite runs these exact same cases against validateWrap().
+$text_cases = json_decode( file_get_contents( $root . '/tests/fixtures/text-validation.json' ), true, 512, JSON_THROW_ON_ERROR );
+foreach ( $text_cases as $case ) {
+	$field = [ 'key' => 'answer', 'type' => $case['type'], 'required' => $case['required'] ];
+	if ( isset( $case['maxlength'] ) ) {
+		$field['maxlength'] = $case['maxlength'];
+	}
+	$text_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ $field ] ] ] ] )['config'];
+	$result   = Custom_Form::collect( [ 'answer' => $case['input'] ], $text_cfg );
+	$label    = wp_json_encode( $case );
+	eq( empty( $result['errors'] ), $case['accept'], 'shared text validation case ' . $label );
+	if ( array_key_exists( 'stored', $case ) ) {
+		eq( $result['values']['answer'], $case['stored'], 'shared stored text case ' . $label );
+	}
+}
 $good = [
 	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (305) 555-0199', 'email' => 'john@example.com',
 	'city' => 'Austin', 'state' => 'TX', 'employer_name' => 'Acme', 'employer_city' => 'Dallas',
@@ -193,6 +261,23 @@ eq( Custom_Form::signature(), 's', 'standard signature' );
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
 $sig1 = Custom_Form::signature();
+$legacy_shape = [];
+foreach ( Custom_Form::all_fields( $cfg ) as $f ) {
+	$legacy_shape[] = [ $f['key'], $f['type'], ! empty( $f['required'] ), array_column( (array) ( $f['options'] ?? [] ), 'value' ), $f['phone_format'] ?? '', $f['min'] ?? null, $f['max'] ?? null ];
+}
+eq( $sig1, 'c' . substr( md5( wp_json_encode( $legacy_shape ) ), 0, 10 ), 'pre-upgrade cached form signature remains valid' );
+$with_length = $cfg;
+$with_length['steps'][0]['fields'][0]['minlength'] = 2;
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $with_length;
+check( Custom_Form::signature() !== $sig1, 'configured minlength changes signature' );
+$with_step = $cfg;
+$with_step['steps'][2]['fields'][0]['step'] = 2;
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $with_step;
+check( Custom_Form::signature() !== $sig1, 'configured step changes signature' );
+eq( Custom_Form::signature( true ), $sig1, 'pre-upgrade signature with existing step is preserved' );
+check( Custom_Form::accepts_signature( $sig1 ), 'cached pre-upgrade step form accepted by stale guard' );
+check( Custom_Form::accepts_signature( Custom_Form::signature() ), 'current constrained signature accepted' );
+check( ! Custom_Form::accepts_signature( 'cdeadbeef00' ), 'unrelated stale form rejected' );
 check( 'c' === $sig1[0] && 11 === strlen( $sig1 ), 'custom signature shape' );
 $cfg_relabel = $cfg; $cfg_relabel['steps'][0]['fields'][0]['label'] = 'Your first name';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg_relabel;
@@ -201,6 +286,87 @@ $cfg_req = $cfg; $cfg_req['steps'][1]['fields'][0]['required'] = false;
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg_req;
 check( Custom_Form::signature() !== $sig1, 'required change alters signature' );
 eq( Custom_Form::answered_count( Custom_Form::collect( [], $cfg )['rows'] ), 0, 'nothing answered' );
+
+/* ---------- Direct AJAX POSTs: verify the signature guard and persisted values. */
+$wpdb = new class {
+	public $prefix = 'wp_';
+	public $insert_id = 1;
+	public $rows = [];
+	public function insert( $table, $row, $formats ) { $this->rows[] = $row; return 1; }
+	public function update( ...$args ) { return 1; }
+};
+function post_custom( string $signature, array $answers ): Test_Json_Response {
+	$original_post = $_POST;
+	$remote_addr = $_SERVER['REMOTE_ADDR'] ?? null;
+	unset( $_SERVER['REMOTE_ADDR'] );
+	$_POST = [ 'bspe_connect_nonce' => 'nonce', 'bspe_form_sig' => $signature, Custom_Form::POST_KEY => $answers ];
+	try {
+		Form_Handler::handle();
+	} catch ( Test_Json_Response $response ) {
+		return $response;
+	} finally {
+		$_POST = $original_post;
+		if ( null !== $remote_addr ) {
+			$_SERVER['REMOTE_ADDR'] = $remote_addr;
+		}
+	}
+	throw new RuntimeException( 'AJAX handler did not send a response' );
+}
+
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $with_step;
+$step_two_sig = Custom_Form::signature();
+$cached_answers = array_replace( $good, [ 'salary' => '2', 'city' => '0', 'situation' => '1' ] );
+$accepted = post_custom( $sig1, $cached_answers );
+check( $accepted->success, 'pre-upgrade signature accepts valid step=2 and one-digit text and textarea' );
+$saved_rows = Submissions::decode_fields( $wpdb->rows[0]['fields_json'] ?? null );
+$saved_values = array_column( $saved_rows, 'value', 'key' );
+eq( [ $saved_values['salary'] ?? null, $saved_values['city'] ?? null, $saved_values['situation'] ?? null ], [ '2', '0', '1' ], 'valid cached POST persists the exact accepted answers' );
+
+$changed_step = $with_step;
+$changed_step['steps'][2]['fields'][0]['step'] = 1.5;
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $changed_step;
+check( Custom_Form::signature() !== $step_two_sig, 'changing an existing step changes the current signature' );
+eq( post_custom( $step_two_sig, $cached_answers )->status, 409, 'stale current-format signature is refused after step change' );
+$rejected = post_custom( $sig1, $cached_answers );
+eq( $rejected->status, 400, 'legacy signature reaches validation after a step change' );
+eq( $rejected->data['errors']['salary'] ?? '', 'Please enter a valid increment of 1.5.', 'legacy POST is checked against the new step' );
+$truncated_step = array_replace( $cached_answers, [ 'salary' => str_repeat( '0', 38 ) . '1.5' ] );
+eq( post_custom( $sig1, $truncated_step )->data['errors']['salary'] ?? '', 'Please enter a valid increment of 1.5.', 'legacy POST checks step on truncated 1., not raw 1.5' );
+eq( count( $wpdb->rows ), 1, 'invalid cached submissions never get stored' );
+$valid_prefix = str_repeat( '0', 39 ) . '3';
+check( post_custom( $sig1, array_replace( $cached_answers, [ 'salary' => '$' . $valid_prefix . '2' ] ) )->success, 'same cached signature accepts an answer valid after truncation for the new step' );
+$saved_values = array_column( Submissions::decode_fields( $wpdb->rows[1]['fields_json'] ?? null ), 'value', 'key' );
+eq( $saved_values['salary'] ?? null, $valid_prefix, 'stored value exactly matches the sanitized prefix checked against step' );
+
+$long_zero = str_repeat( '0', 40 ) . '1';
+foreach ( [ $cfg, $rule_cfg ] as $active_cfg ) {
+	$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $active_cfg;
+	$answers = array_replace( $active_cfg === $cfg ? $good : $base, [ 'salary' => $long_zero ] );
+	$response = post_custom( Custom_Form::signature(), $answers );
+	eq( $response->status, 400, 'overlong direct POST fails the final-value minimum check' );
+	check( isset( $response->data['errors']['salary'] ), '40 stored zeros rejected with either default or explicit minimum' );
+}
+eq( count( $wpdb->rows ), 2, 'invalid truncated numeric values never reach persistence' );
+
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
+$response = post_custom( $sig1, array_replace( $good, [ 'city' => ' X ', 'situation' => 'N/A' ] ) );
+eq( array_keys( $response->data['errors'] ?? [] ), [ 'city', 'situation' ], 'direct POST refuses shared placeholders in both text types' );
+$response = post_custom( $sig1, array_replace( $good, [ 'city' => '<3>', 'situation' => '<foo' ] ) );
+eq( $response->data['errors'] ?? [], [ 'city' => 'This field is required.', 'situation' => 'This field is required.' ], 'direct POST treats tag-only and unfinished markup as blank like the browser' );
+
+$optional_only = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
+	[ 'key' => 'answer', 'type' => 'text' ], [ 'key' => 'details', 'type' => 'textarea' ], [ 'key' => 'amount', 'type' => 'number' ],
+] ] ] ] )['config'];
+$GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $optional_only;
+$optional_sig = Custom_Form::signature();
+foreach ( [ 'abc', '$', '$0.00' ] as $bad ) {
+	$response = post_custom( $optional_sig, [ 'answer' => 'Y', 'amount' => $bad ] );
+	check( isset( $response->data['errors']['amount'] ), 'optional-only POST rejects malformed or placeholder number ' . $bad );
+}
+check( post_custom( $optional_sig, [ 'answer' => 'Y', 'amount' => '' ] )->success, 'optional-only POST permits an omitted number' );
+check( post_custom( $optional_sig, [ 'answer' => 'None', 'details' => 'None.' ] )->success, 'optional-only POST accepts legitimate negative answers' );
+$response = post_custom( $optional_sig, [ 'answer' => 'x x', 'details' => 'Ｎ／Ａ n/a' ] );
+eq( array_keys( $response->data['errors'] ?? [] ), [ 'answer', 'details' ], 'optional-only POST refuses repeated placeholders' );
 
 // restore defaults to layout only
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
@@ -261,10 +427,10 @@ eq( Real_Value::phone_problem( '442071234567', 'intl' ), '', 'real intl phone ac
 check( '' !== Real_Value::phone_problem( '123456', 'intl' ), 'intl too short refused' );
 check( '' !== Real_Value::phone_problem( '7777777', 'intl' ), 'intl repeated refused' );
 
-// Custom form (btattorneys schema) with the junk from entry #797 / #740.
-$junk = Custom_Form::collect( [ 'fname' => '.', 'lname' => '-', 'phone' => '0000000000', 'email' => 'a@b.co', 'city' => '.', 'state' => 'FL', 'employer_name' => '-', 'employer_city' => '0', 'salary' => '0', 'still_employed' => 'No', 'spanish' => 'No', 'situation' => '...' ], $cfg );
-eq( array_keys( $junk['errors'] ), [ 'fname', 'lname', 'phone', 'city', 'employer_name', 'employer_city', 'salary', 'situation' ], 'every placeholder field refused on the custom form' );
-eq( $junk['errors']['fname'], 'Please enter your real name.', 'name message' );
+// Custom form (BT Law): exact text placeholders, fake phone and zero salary.
+$junk = Custom_Form::collect( [ 'fname' => '.', 'lname' => '-', 'phone' => '0000000000', 'email' => 'a@b.co', 'city' => '.', 'state' => 'FL', 'employer_name' => '-', 'employer_city' => '0', 'salary' => '0', 'still_employed' => 'No', 'spanish' => 'No', 'situation' => '?' ], $cfg );
+eq( array_keys( $junk['errors'] ), [ 'fname', 'lname', 'phone', 'city', 'employer_name', 'salary', 'situation' ], 'BT Law refuses exact placeholders without rejecting text 0' );
+eq( $junk['errors']['fname'], 'Please enter a real answer, not a placeholder.', 'custom text placeholder message' );
 eq( $junk['errors']['salary'], 'Please enter an amount above 0.', 'salary message' );
 eq( Custom_Form::collect( $good, $cfg )['errors'], [], 'real submission still accepted' );
 
@@ -332,7 +498,7 @@ eq( $xp->query( '//fieldset[@data-bspe-step][@hidden]' )->length, 2, 'steps 2 an
 eq( $xp->query( '//*[@name="bspe_f[state]"]/option' )->length, 51, 'state select: placeholder + 50 options' );
 eq( $xp->query( '//input[@name="bspe_f[phone]"][@data-bspe-phone-mask]' )->length, 1, 'phone mask on tel' );
 eq( $xp->query( '//input[@name="bspe_f[fname]"]' )->item( 0 )->getAttribute( 'autocomplete' ), 'given-name', 'first name autocomplete' );
-eq( $xp->query( '//*[@data-field="fname"][@data-kind="name"]' )->length, 1, 'name field marked for the browser check' );
+eq( $xp->query( '//*[@name="bspe_f[salary]"]' )->item( 0 )->getAttribute( 'maxlength' ), (string) Custom_Form::NUMBER_MAX_LENGTH, 'number input uses the server length limit' );
 eq( $xp->query( '//button[@data-bspe-submit][@hidden]' )->length, 1, 'submit hidden until last step' );
 eq( $xp->query( '//*[@data-bspe-progress-label]' )->item( 0 )->textContent, 'Step 1 of 3', 'progress label' );
 eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation textarea' );

@@ -831,28 +831,79 @@
 			return (cb && cb.checked) ? '1' : '';
 		}
 		var el = wrap.querySelector('input:not([type=hidden]), select, textarea');
-		return el ? String(el.value || '').trim() : '';
+		return el ? String(el.value || '') : '';
 	}
 
-	// ----- Real-value rules (mirror of includes/class-real-value.php) -----
-	var LETTER, LETTER_OR_DIGIT;
-	try {
-		LETTER = new RegExp('\\p{L}', 'u');
-		LETTER_OR_DIGIT = new RegExp('[\\p{L}\\p{N}]', 'u');
-	} catch (e) {
-		LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
-		LETTER_OR_DIGIT = /[0-9A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+	// ----- Custom-form value rules (mirror of includes/class-custom-form.php) -----
+	function trimAnswer(value) {
+		return value.replace(/^[\s\u0085\u180e]+|[\s\u0085\u180e]+$/g, '');
 	}
 
-	function isPlaceholder(v) {
-		var compact = v.replace(/\s+/g, '').toLowerCase();
-		if (!LETTER_OR_DIGIT.test(v) || /^0+$/.test(v)) { return true; }
-		if (compact.length >= 3) {
-			var first = compact.charAt(0), same = true;
-			for (var i = 1; i < compact.length; i++) { if (compact.charAt(i) !== first) { same = false; break; } }
-			if (same) { return true; }
+	// Keep the operation order aligned with Text_Validation in PHP. The
+	// patterns and the placeholder list are localized from validation-rules.json.
+	function cleanTextAnswer(value, wrap, multiline, rules) {
+		rules.stripMarkup.forEach(function (pattern) {
+			value = value.replace(new RegExp(pattern, 'giu'), '');
+		});
+		value = value.replace(new RegExp(rules.stripControls, 'gu'), '');
+		value = multiline
+			? value.replace(/\r\n?/g, '\n').replace(new RegExp(rules.inlineWhitespace, 'gu'), ' ').replace(/\n{3,}/g, '\n\n')
+			: value.replace(new RegExp(rules.whitespace, 'gu'), ' ');
+		var trim = new RegExp('^' + rules.whitespace + '|' + rules.whitespace + '$', 'gu');
+		var input = wrap.querySelector('input, textarea');
+		var max = (input && input.maxLength > 0) ? input.maxLength : (multiline ? 5000 : 255);
+		return Array.from(value.replace(trim, '')).slice(0, max).join('').replace(trim, '');
+	}
+
+	function isPlaceholderText(value, rules) {
+		var key = value.replace(new RegExp(rules.whitespace, 'gu'), ' ').replace(/^ +| +$/g, '');
+		if (key === '') { return false; }
+		var trailing = new RegExp(rules.trailingPunctuation, 'u');
+		key = key.normalize(rules.normalization).toLowerCase().replace(trailing, '');
+		if (key === '') { return true; }
+		var repeated = new RegExp(rules.repeatedCharacter, 'u');
+		return key.split(' ').every(function (token) {
+			token = token.replace(trailing, '');
+			return rules.placeholderWords.indexOf(token) !== -1 || rules.placeholderWords.indexOf(token.replace(repeated, '$1')) !== -1;
+		});
+	}
+
+	function textProblem(value, wrap, multiline) {
+		var rules = data.textValidationRules;
+		// Older cached markup might not have the localized policy. In that case
+		// defer text validation to the server rather than applying a second policy.
+		if (!rules) { return ''; }
+		value = cleanTextAnswer(value, wrap, multiline, rules);
+		if (value === '') { return wrap.hasAttribute('data-required') ? (i18n.required || 'This field is required.') : ''; }
+		if (isPlaceholderText(value, rules)) { return i18n.placeholder || 'Please enter a real answer, not a placeholder.'; }
+		var minlength = Number(wrap.getAttribute('data-minlength'));
+		if (minlength && Array.from(value).length < minlength) {
+			return (i18n.minlength || 'Please enter at least %s characters.').replace(/%(?:1\$)?s/, minlength);
 		}
-		return false;
+		return '';
+	}
+
+	function numberProblem(value, wrap) {
+		if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) {
+			return i18n.number || 'Please enter a number.';
+		}
+		var num = Number(value);
+		var min = wrap.getAttribute('data-min');
+		var max = wrap.getAttribute('data-max');
+		var hasMin = min !== null && min !== '';
+		if (!hasMin && num <= 0) { return i18n.positive || 'Please enter an amount above 0.'; }
+		if ((hasMin && num < Number(min)) || (max !== null && max !== '' && num > Number(max))) {
+			return i18n.range || 'Please enter a number in the allowed range.';
+		}
+		if (num === 0 && Number(min) < 0) { return i18n.nonZero || 'Please enter a non-zero amount.'; }
+		var step = Number(wrap.getAttribute('data-step'));
+		if (step > 0) {
+			var increments = (num - (hasMin ? Number(min) : 0)) / step;
+			if (!isFinite(increments) || Math.abs(increments - Math.round(increments)) > 1e-7) {
+				return (i18n.step || 'Please enter a valid increment of %s.').replace(/%(?:1\$)?s/, step);
+			}
+		}
+		return '';
 	}
 
 	function isFakePhone(d) {
@@ -863,9 +914,14 @@
 	function validateWrap(wrap) {
 		var key = wrap.getAttribute('data-field');
 		var type = wrap.getAttribute('data-type');
-		var value = wrapValue(wrap);
+		var raw = wrapValue(wrap);
+		var value = trimAnswer(raw);
 		var err = '';
-		if (value === '') {
+		if (type === 'text' || type === 'textarea') {
+			err = textProblem(raw, wrap, type === 'textarea');
+		} else if (type === 'number' && value !== '') {
+			err = numberProblem(value.replace(/[\s\u0085\u180e$,]/g, '').slice(0, data.numberMaxLength || 40), wrap);
+		} else if (value === '') {
 			if (wrap.hasAttribute('data-required')) {
 				if (type === 'select' || type === 'radio' || type === 'checkboxes') {
 					err = i18n.choose || 'Please make a selection.';
@@ -891,27 +947,6 @@
 				}
 			}
 			if (!err && isFakePhone(d)) { err = i18n.phoneReal || 'Please enter a real phone number.'; }
-		} else if (type === 'number') {
-			var n = value.replace(/[^0-9.\-]/g, '');
-			if (n === '' || isNaN(Number(n))) {
-				err = i18n.number || 'Please enter a number.';
-			} else {
-				var min = wrap.getAttribute('data-min');
-				var max = wrap.getAttribute('data-max');
-				if ((min === null || min === '') && Number(n) <= 0) {
-					err = i18n.positive || 'Please enter an amount above 0.';
-				} else if ((min !== null && min !== '' && Number(n) < Number(min)) || (max !== null && max !== '' && Number(n) > Number(max))) {
-					err = i18n.range || 'Please enter a number in the allowed range.';
-				}
-			}
-		} else if (type === 'textarea') {
-			if (isPlaceholder(value) || !LETTER.test(value)) { err = i18n.words || 'Please describe it in a few words.'; }
-		} else if (type === 'text') {
-			if (wrap.getAttribute('data-kind') === 'name') {
-				if (isPlaceholder(value) || !LETTER.test(value)) { err = i18n.name || 'Please enter your real name.'; }
-			} else if (isPlaceholder(value)) {
-				err = i18n.placeholder || 'Please enter a real answer, not a placeholder.';
-			}
 		}
 		if (err) { setFieldError(key, err); } else { clearFieldError(key); }
 		return !err;

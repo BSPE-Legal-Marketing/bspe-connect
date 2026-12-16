@@ -1,0 +1,14 @@
+{
+  "stripMarkup": [
+    "<!--[\\s\\S]*?(?:-->|$)",
+    "<(script|style)(?=[ \\t\\r\\n/>])(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>[\\s\\S]*?(?:</\\1[ \\t\\r\\n]*>|$)",
+    "</?[a-z0-9!?](?:[^<>\"']|\"[^\"]*\"|'[^']*')*>|</?[a-z!?][^<>]*$"
+  ],
+  "stripControls": "[\\x00-\\x08\\x0E-\\x1F\\x7F]",
+  "whitespace": "[ \\x09-\\x0D\u0085\u00a0\u1680\u180e\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+",
+  "inlineWhitespace": "[ \\t\\x0B\\x0C]+",
+  "normalization": "NFKC",
+  "trailingPunctuation": "[\\p{P} ]+$",
+  "repeatedCharacter": "^(.)\\1+$",
+  "placeholderWords": ["x", "n/a"]
+}

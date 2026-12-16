@@ -56,6 +56,10 @@ function admin_url( $p = '' ) { return 'https://btattorneys.test/wp-admin/' . $p
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function wp_http_validate_url( $u ) { return (bool) preg_match( '#^https://#', (string) $u ); }
 function wp_create_nonce( $a ) { return 'nonce'; }
+function check_ajax_referer( $a, $key, $stop ) { return wp_create_nonce( $a ) === ( $_POST[ $key ] ?? '' ); }
+function wp_unslash( $v ) { return is_array( $v ) ? array_map( 'wp_unslash', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
+function wp_send_json_success( $data ) { throw new Test_Json_Response( true, 200, $data ); }
+function wp_send_json_error( $data, $status ) { throw new Test_Json_Response( false, $status, $data ); }
 function checked( $a, $b = true, $echo = true ) { $r = ( (string) $a === (string) $b ) ? ' checked="checked"' : ''; if ( $echo ) { echo $r; } return $r; }
 function selected( $a, $b = true, $echo = true ) { $r = ( (string) $a === (string) $b ) ? ' selected="selected"' : ''; if ( $echo ) { echo $r; } return $r; }
 function disabled( $a, $b = true, $echo = true ) { $r = ( (bool) $a === (bool) $b ) ? ' disabled="disabled"' : ''; if ( $echo ) { echo $r; } return $r; }
@@ -63,6 +67,17 @@ function is_wp_error( $x ) { return $x instanceof WP_Error; }
 function wp_get_current_user() { return new class { public $display_name = 'Admin'; public $user_email = 'a@b.test'; public function exists() { return true; } }; }
 function wp_remote_post( $url, $args ) { $GLOBALS['t_http'][] = [ $url, $args ]; return [ 'response' => [ 'code' => 200 ] ]; }
 function wp_remote_retrieve_response_code( $r ) { return $r['response']['code'] ?? 0; }
+
+class Test_Json_Response extends RuntimeException {
+	public $success;
+	public $status;
+	public $data;
+	public function __construct( $success, $status, $data ) {
+		$this->success = $success;
+		$this->status  = $status;
+		$this->data    = $data;
+	}
+}
 
 class WP_Error {
 	public $code; public $message; public $data;

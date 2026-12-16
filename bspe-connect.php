@@ -36,6 +36,7 @@ require_once BSPE_CONNECT_DIR . 'includes/class-events.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-logger.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-mailer.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-real-value.php';
+require_once BSPE_CONNECT_DIR . 'includes/class-text-validation.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-custom-form.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-cache-purge.php';
 require_once BSPE_CONNECT_DIR . 'includes/class-elementor-import.php';

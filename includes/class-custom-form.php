@@ -57,6 +57,8 @@ final class Custom_Form {
 	public const MAX_FIELDS  = 60;
 	public const MAX_OPTIONS = 250;
 
+	public const NUMBER_MAX_LENGTH = 40;
+
 	/** POST array the frontend inputs live under: bspe_f[<key>]. */
 	public const POST_KEY = 'bspe_f';
 
@@ -148,13 +150,13 @@ final class Custom_Form {
 	 * it never showed. Labels and copy are left out on purpose: rewording a
 	 * label must not invalidate every cached page.
 	 */
-	public static function signature(): string {
+	public static function signature( bool $legacy = false ): string {
 		if ( ! self::is_active() ) {
 			return 's';
 		}
 		$shape = [];
 		foreach ( self::all_fields( self::config() ) as $f ) {
-			$shape[] = [
+			$field_shape = [
 				$f['key'],
 				$f['type'],
 				! empty( $f['required'] ),
@@ -163,8 +165,23 @@ final class Custom_Form {
 				$f['min'] ?? null,
 				$f['max'] ?? null,
 			];
+			foreach ( [ 'step', 'minlength' ] as $constraint ) {
+				if ( ! $legacy && isset( $f[ $constraint ] ) ) {
+					$field_shape[] = [ $constraint => $f[ $constraint ] ];
+				}
+			}
+			$shape[] = $field_shape;
 		}
 		return 'c' . substr( md5( (string) wp_json_encode( $shape ) ), 0, 10 );
+	}
+
+	/**
+	 * Accept pre-upgrade markup for the same field shape, even though its
+	 * signature did not record step/minlength. It is not a validation token:
+	 * Form_Handler always collects against current constraints, not cached ones.
+	 */
+	public static function accepts_signature( string $posted ): bool {
+		return $posted === self::signature() || $posted === self::signature( true );
 	}
 
 	/**
@@ -378,6 +395,14 @@ final class Custom_Form {
 			'default'     => self::clean_text( (string) ( $in['default'] ?? '' ), 500 ),
 		];
 
+		if ( in_array( $type, [ 'text', 'textarea' ], true ) && isset( $in['minlength'] ) && '' !== $in['minlength'] ) {
+			if ( ! is_scalar( $in['minlength'] ) || ! preg_match( '/^[0-9]+$/', (string) $in['minlength'] ) || (int) $in['minlength'] < 1 || (int) $in['minlength'] > 500 ) {
+				$errors[] = $path . '.minlength must be an integer from 1 to 500.';
+			} else {
+				$field['minlength'] = (int) $in['minlength'];
+			}
+		}
+
 		switch ( $type ) {
 			case 'select':
 			case 'radio':
@@ -401,6 +426,9 @@ final class Custom_Form {
 				$field['min']  = self::to_number_or_null( $in['min'] ?? null );
 				$field['max']  = self::to_number_or_null( $in['max'] ?? null );
 				$field['step'] = self::to_number_or_null( $in['step'] ?? null );
+				if ( null !== $field['step'] && $field['step'] <= 0 ) {
+					$errors[] = $path . '.step must be positive.';
+				}
 				if ( null !== $field['min'] && null !== $field['max'] && $field['min'] > $field['max'] ) {
 					$errors[] = $path . '.min is larger than max.';
 				}
@@ -553,9 +581,6 @@ final class Custom_Form {
 		$errors = [];
 		$rows   = [];
 
-		// Name fields must hold a letter; other text only needs to be real.
-		$roles_by_key = array_flip( self::effective_roles( $config ) );
-
 		foreach ( self::all_fields( $config ) as $field ) {
 			$key   = (string) $field['key'];
 			$type  = (string) $field['type'];
@@ -566,12 +591,6 @@ final class Custom_Form {
 			switch ( $type ) {
 				case 'hidden':
 					$value = (string) ( $field['default'] ?? '' );
-					break;
-
-				case 'textarea':
-					$value = is_scalar( $input ) ? self::plain_text( (string) $input, true ) : '';
-					$value = mb_substr( $value, 0, (int) ( $field['maxlength'] ?? 5000 ) );
-					$error = Real_Value::text_problem( $value, Real_Value::WORDS );
 					break;
 
 				case 'email':
@@ -590,16 +609,20 @@ final class Custom_Form {
 					if ( 'us' === $format ) {
 						$digits = Real_Value::us_digits( $digits );
 					}
-					$error = Real_Value::phone_problem( $digits, $format );
 					$value = substr( $digits, 0, 20 );
+					$error = Real_Value::phone_problem( $value, $format );
 					break;
 
 				case 'number':
-					$clean = is_scalar( $input ) ? ( preg_replace( '/[^0-9.\-]/', '', (string) $input ) ?? '' ) : '';
-					// No minimum on the field = the amount must be above 0
-					// (a "$0" salary is a skipped question, not an answer).
-					$error = Real_Value::number_problem( $clean, $field['min'] ?? null, $field['max'] ?? null );
-					$value = substr( $clean, 0, 40 );
+					$raw_number = is_scalar( $input ) ? self::trim_answer( (string) $input ) : '';
+					// Remove currency formatting, not arbitrary junk. Validate the
+					// exact truncated value that would be stored and forwarded.
+					$value = substr( preg_replace( '/[\s\x{FEFF}$,]/u', '', $raw_number ) ?? '', 0, self::NUMBER_MAX_LENGTH );
+					if ( ( null !== $input && ! is_scalar( $input ) ) || ( '' !== $raw_number && '' === $value ) ) {
+						$error = __( 'Please enter a number.', 'bspe-connect' );
+					} elseif ( '' !== $value ) {
+						$error = self::number_problem( $value, $field );
+					}
 					break;
 
 				case 'select':
@@ -637,12 +660,18 @@ final class Custom_Form {
 					}
 					break;
 
+				case 'textarea':
 				case 'text':
 				default:
-					$value = is_scalar( $input ) ? self::plain_text( (string) $input ) : '';
-					$value = mb_substr( $value, 0, (int) ( $field['maxlength'] ?? 255 ) );
-					$is_name = in_array( $roles_by_key[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true );
-					$error   = Real_Value::text_problem( $value, $is_name ? Real_Value::NAME : Real_Value::TEXT );
+					$multiline = 'textarea' === $type;
+					$max       = (int) ( $field['maxlength'] ?? ( $multiline ? 5000 : 255 ) );
+					$value     = is_scalar( $input ) ? Text_Validation::clean( (string) $input, $multiline, $max ) : '';
+					if ( Text_Validation::is_placeholder( $value ) ) {
+						$error = __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' );
+					} elseif ( '' !== $value && ! empty( $field['minlength'] ) && mb_strlen( $value, 'UTF-8' ) < $field['minlength'] ) {
+						/* translators: %s: minimum number of characters. */
+						$error = sprintf( __( 'Please enter at least %s characters.', 'bspe-connect' ), $field['minlength'] );
+					}
 					break;
 			}
 
@@ -669,6 +698,34 @@ final class Custom_Form {
 			'rows'   => $rows,
 			'core'   => self::core_values( $values, $config ),
 		];
+	}
+
+	/** Validate a nonempty, final custom-form number. */
+	private static function number_problem( string $value, array $field ): string {
+		if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $value ) ) {
+			return __( 'Please enter a number.', 'bspe-connect' );
+		}
+
+		$min   = $field['min'] ?? null;
+		$max   = $field['max'] ?? null;
+		$num   = (float) $value;
+		$error = Real_Value::number_problem( $value, $min, $max );
+		if ( '' !== $error ) {
+			return $error;
+		}
+		// Zero is a placeholder unless the schema explicitly sets min to 0.
+		if ( 0.0 === $num && $min < 0 ) {
+			return __( 'Please enter a non-zero amount.', 'bspe-connect' );
+		}
+		$step = $field['step'] ?? null;
+		if ( $step > 0 ) {
+			$increments = ( $num - ( $min ?? 0 ) ) / $step;
+			if ( ! is_finite( $increments ) || abs( $increments - round( $increments ) ) > 1e-7 ) {
+				/* translators: %s: allowed numeric increment. */
+				return sprintf( __( 'Please enter a valid increment of %s.', 'bspe-connect' ), $step );
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -859,10 +916,15 @@ final class Custom_Form {
 			$raw = str_replace( [ "\r\n", "\r" ], "\n", $raw );
 			$raw = preg_replace( '/[ \t]+/', ' ', $raw ) ?? '';
 			$raw = preg_replace( '/\n{3,}/', "\n\n", $raw ) ?? '';
-			return trim( $raw );
+			return self::trim_answer( $raw );
 		}
-		$raw = preg_replace( '/\s+/u', ' ', $raw ) ?? '';
-		return trim( $raw );
+		$raw = preg_replace( '/[\s\x{FEFF}]+/u', ' ', $raw ) ?? '';
+		return self::trim_answer( $raw );
+	}
+
+	private static function trim_answer( string $value ): string {
+		// Match browser whitespace (including BOM) and Unicode separators.
+		return preg_replace( '/^[\s\x{FEFF}]+|[\s\x{FEFF}]+$/u', '', $value ) ?? $value;
 	}
 
 	/**
