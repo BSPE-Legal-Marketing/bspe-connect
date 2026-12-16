@@ -258,6 +258,18 @@ Components::row(
 );
 
 Components::row(
+	__( 'Real answers in Elementor forms', 'bspe-connect' ),
+	static function () use ( $utilities ): void {
+		Components::toggle( 'bspe[utilities][real_value_forms]', ! empty( $utilities['real_value_forms'] ), [
+			'label' => __( 'Refuse placeholder answers in Elementor Pro forms', 'bspe-connect' ),
+		] );
+	},
+	[
+		'description' => __( 'Stops a submission whose fields hold only "." "-" "0" "xxx", a $0 amount or a fake phone such as 0000000000, and asks the visitor for a real answer under that field, before Elementor emails it or sends it to Zapier / the CRM. The BSPE Connect form always applies the same rules.', 'bspe-connect' ),
+	]
+);
+
+Components::row(
 	__( 'WPML language switcher', 'bspe-connect' ),
 	static function (): void {
 		if ( ! \BSPE\Connect\WPML_Status::wpml_active() ) {
