@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.10.0
+Stable tag: 3.10.1
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.10.1 = Updates that refused to install ("could not determine release version") now go through. The update check offers only real releases with their bspe-connect.zip package: when GitHub's API is rate-limited (the limit is shared by every site on a server) it no longer falls back to the newest tag's source zip, which the checksum gate had to refuse. Sites with a GitHub token configured can now update too: the API download link has no version in it, so the version is read from the update offer and the zip is still checked against that release's published SHA-256. A source-zip offer now says what to do (Check for updates, then try again).
 
 = 3.10.0 = Real answers only. The lead form (standard and custom) now refuses placeholder answers: text that has no letter or digit (".", "-", "..."), only zeros ("0"), or one character repeated ("xxx", "1111"); names and long text without a letter; amounts of 0 or less in number fields that set no minimum (so a $0 salary is refused; set Min 0 to allow 0); and fake phones (one repeated digit, a counting run like 1234567890, and US numbers whose area code or exchange starts with 0 or 1). The visitor sees the message under the field on that step, and the server checks again. New site utility, on by default: "Real answers in Elementor forms" applies the same rules to Elementor Pro forms before Elementor emails the lead or sends it to Zapier. Phone numbers there must have 7-15 digits.
 
