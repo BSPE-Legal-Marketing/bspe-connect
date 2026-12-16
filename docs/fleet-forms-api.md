@@ -72,6 +72,8 @@ Routes live at `/wp-json/bspe-agent/v1/bspe-connect/...` (the connector's namesp
 
 Field properties: `key` (a-z, 0-9, _; starts with a letter; unique; max 40 characters; **it is the webhook key**), `type`, `label` (a checkbox label may contain `<a>`, `<strong>`, `<em>`), `placeholder`, `required`, `width` (`full`|`half`), `role`, `options` (for select/radio/checkboxes: `["Yes","No"]`, `[{"value":"CA","label":"California"}]` or `"Label|value"` lines), `default` (for `hidden` this is the value always sent; the browser value is ignored), `help`, `show_label`, `min`/`max`/`step` (number), `maxlength` (text ≤500, textarea ≤10000), `rows` (textarea, 2–12), `phone_format` (`us` = 10 digits, default; `intl` = 7–15 digits).
 
+**Real values (3.10.0+), always enforced on submit, so the Fleet cannot switch them off per field:** text needs a letter or digit and is never only zeros or one repeated character (".", "-", "0", "xxx" are refused); name-role fields and textareas need a letter; a number field with no `min` must be above 0, so give it `min: 0` when 0 is a real answer; phones must be real (US: valid area code and exchange; never one repeated digit or a counting run). The same rules run on Elementor Pro forms through the site utility `utilities.real_value_forms` (default on; `connect_patch_settings` can turn it off for one site).
+
 ### 3.2 Write semantics
 
 - `POST /form` changes only the keys you send. `custom`, when sent, **replaces the whole custom schema**. Always read, edit, then send the full `custom` object back.

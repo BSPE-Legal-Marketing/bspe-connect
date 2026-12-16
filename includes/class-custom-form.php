@@ -154,7 +154,7 @@ final class Custom_Form {
 		}
 		$shape = [];
 		foreach ( self::all_fields( self::config() ) as $f ) {
-			$shape[] = [
+			$field_shape = [
 				$f['key'],
 				$f['type'],
 				! empty( $f['required'] ),
@@ -162,9 +162,13 @@ final class Custom_Form {
 				$f['phone_format'] ?? '',
 				$f['min'] ?? null,
 				$f['max'] ?? null,
-				$f['step'] ?? null,
-				$f['minlength'] ?? null,
 			];
+			foreach ( [ 'step', 'minlength' ] as $constraint ) {
+				if ( isset( $f[ $constraint ] ) ) {
+					$field_shape[] = [ $constraint => $f[ $constraint ] ];
+				}
+			}
+			$shape[] = $field_shape;
 		}
 		return 'c' . substr( md5( (string) wp_json_encode( $shape ) ), 0, 10 );
 	}
@@ -566,6 +570,9 @@ final class Custom_Form {
 		$errors = [];
 		$rows   = [];
 
+		// Name fields must hold a letter; other text only needs to be real.
+		$roles_by_key = array_flip( self::effective_roles( $config ) );
+
 		foreach ( self::all_fields( $config ) as $field ) {
 			$key   = (string) $field['key'];
 			$type  = (string) $field['type'];
@@ -581,6 +588,7 @@ final class Custom_Form {
 				case 'textarea':
 					$value = is_scalar( $input ) ? self::plain_text( (string) $input, true ) : '';
 					$value = mb_substr( $value, 0, (int) ( $field['maxlength'] ?? 5000 ) );
+					$error = Real_Value::text_problem( $value, Real_Value::WORDS );
 					break;
 
 				case 'email':
@@ -595,38 +603,21 @@ final class Custom_Form {
 
 				case 'tel':
 					$digits = is_scalar( $input ) ? ( preg_replace( '/\D/', '', (string) $input ) ?? '' ) : '';
-					if ( 'intl' === ( $field['phone_format'] ?? 'us' ) ) {
-						if ( '' !== $digits && ( strlen( $digits ) < 7 || strlen( $digits ) > 15 ) ) {
-							$error = __( 'Please enter a valid phone number.', 'bspe-connect' );
-						}
-					} else {
-						if ( 11 === strlen( $digits ) && '1' === $digits[0] ) {
-							$digits = substr( $digits, 1 );
-						}
-						if ( '' !== $digits && 10 !== strlen( $digits ) ) {
-							$error = __( 'Please enter a 10-digit US phone number.', 'bspe-connect' );
-						}
+					$format = 'intl' === ( $field['phone_format'] ?? 'us' ) ? 'intl' : 'us';
+					if ( 'us' === $format ) {
+						$digits = Real_Value::us_digits( $digits );
 					}
+					$error = Real_Value::phone_problem( $digits, $format );
 					$value = substr( $digits, 0, 20 );
 					break;
 
 				case 'number':
 					$clean = is_scalar( $input ) ? ( preg_replace( '/[^0-9.\-]/', '', (string) $input ) ?? '' ) : '';
-					if ( '' !== $clean ) {
-						if ( ! is_numeric( $clean ) ) {
-							$error = __( 'Please enter a number.', 'bspe-connect' );
-						} else {
-							$num = (float) $clean;
-							$min = $field['min'] ?? null;
-							$max = $field['max'] ?? null;
-							if ( ( null !== $min && $num < $min ) || ( null !== $max && $num > $max ) ) {
-								$error = self::range_message( $min, $max );
-							} elseif ( ! empty( $field['step'] ) && $field['step'] > 0 ) {
-								$steps = ( $num - ( $min ?? 0 ) ) / $field['step'];
-								if ( abs( $steps - round( $steps ) ) > 1e-7 ) {
-									$error = __( 'Please enter a valid number increment.', 'bspe-connect' );
-								}
-							}
+					$error = Real_Value::number_problem( $clean, $field['min'] ?? null, $field['max'] ?? null, ! empty( $field['required'] ) );
+					if ( '' === $error && '' !== $clean && ! empty( $field['step'] ) ) {
+						$steps = ( (float) $clean - ( $field['min'] ?? 0 ) ) / $field['step'];
+						if ( abs( $steps - round( $steps ) ) > 1e-7 ) {
+							$error = sprintf( __( 'Please enter a valid increment of %s.', 'bspe-connect' ), $field['step'] );
 						}
 					}
 					$value = substr( $clean, 0, 40 );
@@ -671,6 +662,8 @@ final class Custom_Form {
 				default:
 					$value = is_scalar( $input ) ? self::plain_text( (string) $input ) : '';
 					$value = mb_substr( $value, 0, (int) ( $field['maxlength'] ?? 255 ) );
+					$is_name = in_array( $roles_by_key[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true );
+					$error   = Real_Value::text_problem( $value, $is_name ? Real_Value::NAME : Real_Value::TEXT );
 					break;
 			}
 
@@ -679,9 +672,7 @@ final class Custom_Form {
 			}
 
 			if ( '' === $error && '' !== trim( $value ) && in_array( $type, [ 'text', 'textarea' ], true ) ) {
-				if ( ! empty( $field['required'] ) && preg_match_all( '/[\p{L}\p{N}]/u', $value ) < 2 ) {
-					$error = __( 'Please enter a real answer.', 'bspe-connect' );
-				} elseif ( ! empty( $field['minlength'] ) && mb_strlen( trim( $value ) ) < $field['minlength'] ) {
+				if ( ! empty( $field['minlength'] ) && mb_strlen( trim( $value ) ) < $field['minlength'] ) {
 					/* translators: %s: minimum number of characters. */
 					$error = sprintf( __( 'Please enter at least %s characters.', 'bspe-connect' ), $field['minlength'] );
 				}
@@ -876,27 +867,6 @@ final class Custom_Form {
 			default:
 				return __( 'This field is required.', 'bspe-connect' );
 		}
-	}
-
-	/**
-	 * @param float|null $min
-	 * @param float|null $max
-	 */
-	private static function range_message( $min, $max ): string {
-		if ( null !== $min && null !== $max ) {
-			/* translators: 1: minimum, 2: maximum */
-			return sprintf( __( 'Please enter a number between %1$s and %2$s.', 'bspe-connect' ), self::num( $min ), self::num( $max ) );
-		}
-		if ( null !== $min ) {
-			/* translators: %s: minimum */
-			return sprintf( __( 'Please enter a number of at least %s.', 'bspe-connect' ), self::num( $min ) );
-		}
-		/* translators: %s: maximum */
-		return sprintf( __( 'Please enter a number no greater than %s.', 'bspe-connect' ), self::num( (float) $max ) );
-	}
-
-	private static function num( float $n ): string {
-		return ( floor( $n ) === $n ) ? number_format( $n, 0, '.', ',' ) : (string) $n;
 	}
 
 	private static function clean_text( string $raw, int $max ): string {

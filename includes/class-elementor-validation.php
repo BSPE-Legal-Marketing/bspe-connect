@@ -1,0 +1,136 @@
+<?php
+/**
+ * Real-value validation for Elementor Pro forms.
+ *
+ * @package BSPE\Connect
+ */
+
+namespace BSPE\Connect;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Elementor's own "required" only checks that a field is not empty, so "."
+ * in Employer Name or 0 in Annual Salary passes and goes on to the email,
+ * the webhook and the CRM. This hooks Elementor Pro's validation step —
+ * which runs BEFORE any form action (email, webhook, Zapier, save) — and
+ * applies the same Real_Value rules as the BSPE Connect form. A failed check
+ * becomes an error under that field and no action runs.
+ *
+ * Checked (only when the visitor typed something; emptiness stays
+ * Elementor's "required" decision):
+ *   text      real text; a name field (key/label "First Name", fname…) needs a letter
+ *   textarea  needs a letter
+ *   tel       7-15 digits, not one repeated digit, not a counting run
+ *   number    above 0, unless the field's own Min allows less
+ *
+ * Site utility, on by default: Settings → General → Site utilities.
+ */
+final class Elementor_Validation {
+
+	public static function init(): void {
+		add_action( 'elementor_pro/forms/validation', [ self::class, 'validate' ], 20, 2 );
+	}
+
+	public static function enabled(): bool {
+		return (bool) Settings::get( 'utilities.real_value_forms', true );
+	}
+
+	/**
+	 * @param object $record       \ElementorPro\Modules\Forms\Classes\Form_Record
+	 * @param object $ajax_handler \ElementorPro\Modules\Forms\Classes\Ajax_Handler
+	 */
+	public static function validate( $record, $ajax_handler ): void {
+		if ( ! self::enabled() || ! is_object( $record ) || ! is_object( $ajax_handler ) || ! method_exists( $record, 'get' ) || ! method_exists( $ajax_handler, 'add_error' ) ) {
+			return;
+		}
+
+		$fields = $record->get( 'fields' );
+		if ( ! is_array( $fields ) ) {
+			return;
+		}
+
+		$errors = self::problems( $fields, self::field_settings( $record ) );
+		foreach ( $errors as $id => $message ) {
+			$ajax_handler->add_error( $id, $message );
+		}
+
+		if ( ! empty( $errors ) ) {
+			Logger::log( 'warn', 'Elementor form submission refused — placeholder values', [
+				'form'   => (string) ( $record->get( 'form_settings' )['form_name'] ?? '' ),
+				'fields' => array_keys( $errors ),
+			] );
+		}
+	}
+
+	/**
+	 * Pure check, separated for tests.
+	 *
+	 * @param array<string,array<string,mixed>> $fields   Elementor record fields, keyed by field id.
+	 * @param array<string,array<string,mixed>> $settings The form's field settings, keyed by custom_id.
+	 * @return array<string,string> field id => message
+	 */
+	public static function problems( array $fields, array $settings ): array {
+		$errors = [];
+		foreach ( $fields as $id => $field ) {
+			if ( ! is_array( $field ) ) {
+				continue;
+			}
+			$id    = (string) ( $field['id'] ?? $id );
+			$type  = (string) ( $field['type'] ?? 'text' );
+			$value = is_scalar( $field['value'] ?? null ) ? trim( (string) $field['value'] ) : '';
+			if ( '' === $value ) {
+				continue;
+			}
+
+			switch ( $type ) {
+				case 'text':
+					$kind    = Real_Value::looks_like_name( $id, (string) ( $field['title'] ?? '' ) ) ? Real_Value::NAME : Real_Value::TEXT;
+					$problem = Real_Value::text_problem( $value, $kind );
+					break;
+				case 'textarea':
+					$problem = Real_Value::text_problem( $value, Real_Value::WORDS );
+					break;
+				case 'tel':
+					$problem = Real_Value::phone_problem( preg_replace( '/\D/', '', $value ) ?? '', 'intl' );
+					break;
+				case 'number':
+					$min     = self::number_setting( $settings[ $id ]['field_min'] ?? null );
+					$max     = self::number_setting( $settings[ $id ]['field_max'] ?? null );
+					$problem = Real_Value::number_problem( preg_replace( '/[^0-9.\-]/', '', $value ) ?? '', $min, $max );
+					break;
+				default:
+					$problem = '';
+			}
+
+			if ( '' !== $problem ) {
+				$errors[ $id ] = $problem;
+			}
+		}
+		return $errors;
+	}
+
+	/**
+	 * The form's field settings keyed by custom_id (for number Min/Max).
+	 *
+	 * @param object $record
+	 * @return array<string,array<string,mixed>>
+	 */
+	private static function field_settings( $record ): array {
+		$settings = $record->get( 'form_settings' );
+		$out      = [];
+		foreach ( (array) ( is_array( $settings ) ? ( $settings['form_fields'] ?? [] ) : [] ) as $f ) {
+			if ( is_array( $f ) && ! empty( $f['custom_id'] ) ) {
+				$out[ (string) $f['custom_id'] ] = $f;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * @param mixed $raw
+	 */
+	private static function number_setting( $raw ): ?float {
+		return ( null === $raw || '' === $raw || ! is_numeric( $raw ) ) ? null : (float) $raw;
+	}
+}

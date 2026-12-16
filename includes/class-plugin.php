@@ -72,6 +72,9 @@ final class Plugin {
 			External_Links::init();
 			QR_Indexer::init();
 			In_Post_Widget::init();
+			// Real values only in Elementor Pro forms (no "." / "-" / 0).
+			// Self-gates on utilities.real_value_forms (default on).
+			Elementor_Validation::init();
 		}
 
 		// Daily prune of analytics events older than retention window.

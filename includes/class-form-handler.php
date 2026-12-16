@@ -222,9 +222,9 @@ final class Form_Handler {
 		$message = isset( $_POST['message'] ) ? sanitize_textarea_field( wp_unslash( (string) $_POST['message'] ) ) : '';
 		$pref    = isset( $_POST['contact_pref'] ) ? sanitize_text_field( wp_unslash( (string) $_POST['contact_pref'] ) ) : '';
 
-		// Phone — strip all non-digits.
+		// Phone — strip all non-digits, drop a leading US country code 1.
 		$phone_raw = isset( $_POST['phone'] ) ? (string) wp_unslash( $_POST['phone'] ) : '';
-		$phone     = preg_replace( '/\D/', '', $phone_raw ) ?? '';
+		$phone     = Real_Value::us_digits( preg_replace( '/\D/', '', $phone_raw ) ?? '' );
 
 		// Validate contact preference against the known set.
 		$pref_valid = [ 'any', 'phone', 'text', 'email' ];
@@ -261,15 +261,25 @@ final class Form_Handler {
 			}
 		}
 
-		// Phone — required+visible AND must be exactly 10 digits.
+		// Real values only: "." "-" "0" "xxx" is not a name or a message.
+		$name_problem = Real_Value::text_problem( (string) $fields['name'], Real_Value::NAME );
+		if ( ! isset( $errors['name'] ) && '' !== $name_problem ) {
+			$errors['name'] = $name_problem;
+		}
+		$message_problem = Real_Value::text_problem( (string) $fields['message'], Real_Value::WORDS );
+		if ( ! isset( $errors['message'] ) && '' !== $message_problem ) {
+			$errors['message'] = $message_problem;
+		}
+
+		// Phone — required+visible AND a real 10-digit US number.
 		$phone_visible  = (bool) ( $config['phone']['visible']  ?? true );
 		$phone_required = (bool) ( $config['phone']['required'] ?? true );
 		if ( $phone_visible ) {
-			$phone_len = strlen( $fields['phone'] );
-			if ( $phone_required && 0 === $phone_len ) {
+			$phone_problem = Real_Value::phone_problem( $fields['phone'], 'us' );
+			if ( $phone_required && '' === $fields['phone'] ) {
 				$errors['phone'] = self::required_message( 'phone' );
-			} elseif ( $phone_len > 0 && 10 !== $phone_len ) {
-				$errors['phone'] = __( 'Please enter a 10-digit US phone number.', 'bspe-connect' );
+			} elseif ( '' !== $phone_problem ) {
+				$errors['phone'] = $phone_problem;
 			}
 		}
 
