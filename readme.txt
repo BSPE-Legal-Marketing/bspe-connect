@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.10.1
+Stable tag: 3.10.2
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.10.2 = Custom forms refuse placeholder answers such as '.', '-', 'x', 'n/a' in required fields and 0 / $0.00 in required number fields; browser and server use the same rules.
 
 = 3.10.1 = Updates that refused to install ("could not determine release version") now go through. The update check offers only real releases with their bspe-connect.zip package: when GitHub's API is rate-limited (the limit is shared by every site on a server) it no longer falls back to the newest tag's source zip, which the checksum gate had to refuse. Sites with a GitHub token configured can now update too: the API download link has no version in it, so the version is read from the update offer and the zip is still checked against that release's published SHA-256. A source-zip offer now says what to do (Check for updates, then try again).
 
