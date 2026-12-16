@@ -12,6 +12,8 @@ require $root . '/includes/class-cache-purge.php';
 require $root . '/includes/class-elementor-import.php';
 require $root . '/includes/class-elementor-validation.php';
 require $root . '/includes/class-form-handler.php';
+define( 'BSPE_CONNECT_BASENAME', 'bspe-connect-main/bspe-connect.php' );
+require $root . '/includes/class-updater.php';
 require $root . '/includes/class-webhook.php';
 require $root . '/includes/class-submissions.php';
 require $root . '/includes/class-form-api.php';
@@ -298,6 +300,21 @@ $GLOBALS['t_rec_errors'] = [];
 Elementor_Validation::validate( $rec, $ajx );
 eq( count( $GLOBALS['t_rec_errors'] ), 0, 'Elementor check off when the utility is switched off' );
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+
+/* ---------- updater (2026-12-16: Fleet update refused "could not determine release version") */
+$upd = new ReflectionClass( \BSPE\Connect\Updater::class );
+$ext = $upd->getMethod( 'extract_version_from_url' );
+eq( $ext->invoke( null, 'https://github.com/BSPE-Legal-Marketing/bspe-connect/releases/download/v3.10.0/bspe-connect.zip' ), '3.10.0', 'release asset URL gives its version' );
+eq( $ext->invoke( null, 'https://api.github.com/repos/BSPE-Legal-Marketing/bspe-connect/zipball/v3.9.2' ), '', 'source zipball gives no version' );
+$api = $upd->getMethod( 'is_release_asset_api_url' );
+check( $api->invoke( null, 'https://api.github.com/repos/BSPE-Legal-Marketing/bspe-connect/releases/assets/123456' ), 'API asset URL recognised' );
+check( ! $api->invoke( null, 'https://api.github.com/repos/BSPE-Legal-Marketing/bspe-connect/zipball/v3.9.2' ), 'zipball is not an asset URL' );
+check( ! $api->invoke( null, 'https://api.github.com/repos/someone-else/bspe-connect/releases/assets/1' ), 'other repo refused' );
+$GLOBALS['t_site_transients']['update_plugins'] = (object) [ 'response' => [ 'bspe-connect-main/bspe-connect.php' => (object) [ 'new_version' => '3.10.1' ] ] ];
+eq( $upd->getMethod( 'offered_version' )->invoke( null ), '3.10.1', 'offered version read from the update list' );
+$res = \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://api.github.com/repos/BSPE-Legal-Marketing/bspe-connect/zipball/v3.9.2', null, [ 'plugin' => 'bspe-connect-main/bspe-connect.php' ] );
+check( is_wp_error( $res ) && false !== strpos( $res->get_error_message(), 'source zip' ), 'source-zip offer refused with a message that says what to do' );
+eq( \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://example.com/other.zip', null, [ 'plugin' => 'akismet/akismet.php' ] ), false, 'other plugins untouched' );
 
 /* ---------- template renders */
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';

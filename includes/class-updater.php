@@ -84,9 +84,27 @@ final class Updater {
 
 			$vcs_api = $checker->getVcsApi();
 			if ( $vcs_api && method_exists( $vcs_api, 'enableReleaseAssets' ) ) {
-				// Prefer the bspe-connect.zip asset attached by the GitHub Actions
-				// release workflow. Falls back to source archive if missing.
-				$vcs_api->enableReleaseAssets( '/bspe-connect\.zip$/i' );
+				// REQUIRE the bspe-connect.zip asset attached by the GitHub
+				// Actions release workflow. Never fall back to GitHub's
+				// auto-generated source zip: it carries dev files and the wrong
+				// folder name, has no published checksum, and the gate below
+				// refuses it anyway — so offering it only produced a failed
+				// update ("could not determine release version").
+				$vcs_api->enableReleaseAssets( '/bspe-connect\.zip$/i', $vcs_api::REQUIRE_RELEASE_ASSETS );
+			}
+
+			// Releases only, never "newest tag" or "branch". When the GitHub
+			// releases API is rate-limited (60 anonymous calls an hour per IP,
+			// shared by every site on a server) PUC otherwise falls back to the
+			// newest tag and offers its source zipball. With this filter a
+			// failed lookup offers nothing and the next check tries again.
+			if ( 'beta' !== $channel ) {
+				add_filter(
+					$checker->getUniqueName( 'vcs_update_detection_strategies' ),
+					static function ( $strategies ) {
+						return is_array( $strategies ) ? array_intersect_key( $strategies, [ 'latest_release' => true ] ) : $strategies;
+					}
+				);
 			}
 
 			// SHA-256 verification gate. Hooks the upgrader download step so
@@ -138,13 +156,23 @@ final class Updater {
 		}
 
 		$version = self::extract_version_from_url( (string) $package );
+		if ( '' === $version && self::is_release_asset_api_url( (string) $package ) ) {
+			// With a GitHub token configured, PUC downloads the asset through
+			// the API (…/releases/assets/<id>), whose URL carries no version.
+			// The version WordPress is installing is in the update offer; the
+			// zip is still checked against THAT release's published checksum.
+			$version = self::offered_version();
+		}
 		if ( '' === $version ) {
 			self::report_security_failure( 'Could not determine version from package URL; refusing install.', [
 				'package' => $package,
 			] );
+			$is_source_zip = false !== stripos( (string) $package, '/zipball/' ) || false !== stripos( (string) $package, '/archive/' );
 			return new \WP_Error(
 				'bspe_checksum_unknown_version',
-				__( 'BSPE Connect: could not determine release version, refusing install for safety. Try again or contact BSPE.', 'bspe-connect' )
+				$is_source_zip
+					? __( 'BSPE Connect: this update offer points at GitHub\'s source zip, not the release package (usually a GitHub rate limit during the last update check). Refusing install. Click "Check for updates" and try again.', 'bspe-connect' )
+					: __( 'BSPE Connect: could not determine release version, refusing install for safety. Try again or contact BSPE.', 'bspe-connect' )
 			);
 		}
 
@@ -228,6 +256,23 @@ final class Updater {
 			return (string) $m[1];
 		}
 		return '';
+	}
+
+	/**
+	 * https://api.github.com/repos/<owner>/<repo>/releases/assets/<id>
+	 */
+	private static function is_release_asset_api_url( string $url ): bool {
+		return (bool) preg_match( '#^https://api\.github\.com/repos/' . preg_quote( self::REPO_OWNER_SLUG, '#' ) . '/releases/assets/\d+/?$#i', $url );
+	}
+
+	/**
+	 * The version of the update WordPress is installing for this plugin.
+	 */
+	private static function offered_version(): string {
+		$updates = get_site_transient( 'update_plugins' );
+		$offer   = ( is_object( $updates ) && isset( $updates->response[ BSPE_CONNECT_BASENAME ] ) ) ? $updates->response[ BSPE_CONNECT_BASENAME ] : null;
+		$version = is_object( $offer ) ? (string) ( $offer->new_version ?? '' ) : ( is_array( $offer ) ? (string) ( $offer['new_version'] ?? '' ) : '' );
+		return preg_match( '/^[0-9]+\.[0-9]+\.[0-9]+(?:[\.\-][0-9a-zA-Z\.\-]+)?$/', $version ) ? $version : '';
 	}
 
 	/**

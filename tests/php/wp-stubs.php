@@ -46,6 +46,8 @@ function add_filter() {}
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['t_options'] ) ? $GLOBALS['t_options'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['t_options'][ $k ] = $v; return true; }
 function delete_option( $k ) { unset( $GLOBALS['t_options'][ $k ] ); return true; }
+function download_url( $u ) { return new WP_Error( 'stub', 'no network in tests' ); }
+function get_site_transient( $k ) { return $GLOBALS['t_site_transients'][ $k ] ?? false; }
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['t_post_meta'][ $id ][ $key ] ?? ''; }
 function current_time( $t ) { return 'c' === $t ? '2026-11-25T12:00:00-05:00' : '2026-11-25 12:00:00'; }
 function get_bloginfo( $k ) { return 'BT Law Group'; }
