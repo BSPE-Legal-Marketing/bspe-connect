@@ -107,7 +107,9 @@ final class Form_Handler {
 		// standard form, refused once the site is in custom mode.
 		$posted_sig   = isset( $_POST['bspe_form_sig'] ) ? sanitize_key( wp_unslash( (string) $_POST['bspe_form_sig'] ) ) : '';
 		$expected_sig = Custom_Form::signature();
-		$stale        = $custom ? ( $posted_sig !== $expected_sig ) : ( '' !== $posted_sig && 's' !== $posted_sig );
+		// Accept pre-upgrade signatures that omitted step and minlength; the
+		// current schema still validates all submitted values server-side.
+		$stale        = $custom ? ! Custom_Form::accepts_signature( $posted_sig ) : ( '' !== $posted_sig && 's' !== $posted_sig );
 		if ( $stale ) {
 			Logger::log( 'warn', 'Submission from a stale cached form refused — purge the page cache', [ 'posted' => $posted_sig, 'expected' => $expected_sig ] );
 			self::error_response( [ '_form' => __( 'This form was just updated. Please refresh the page and try again.', 'bspe-connect' ) ], 409 );

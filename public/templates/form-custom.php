@@ -19,6 +19,7 @@
 defined( 'ABSPATH' ) || exit;
 
 use BSPE\Connect\Custom_Form;
+use BSPE\Connect\Real_Value;
 
 $cf_config  = Custom_Form::config();
 $cf_steps   = (array) $cf_config['steps'];
@@ -94,7 +95,7 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 		data-field="<?php echo esc_attr( $key ); ?>"
 		data-type="<?php echo esc_attr( $type ); ?>"
 		<?php echo $required ? 'data-required="1"' : ''; ?>
-		<?php echo in_array( $cf_roles[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) ? 'data-kind="name"' : ''; ?>
+		<?php echo ( in_array( $cf_roles[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) || Real_Value::looks_like_initial( $key, $field['label'] ?? '' ) ) ? 'data-kind="name"' : ''; ?>
 		<?php if ( 'number' === $type ) : ?>
 			data-min="<?php echo esc_attr( null === ( $field['min'] ?? null ) ? '' : (string) $field['min'] ); ?>"
 			data-max="<?php echo esc_attr( null === ( $field['max'] ?? null ) ? '' : (string) $field['max'] ); ?>"

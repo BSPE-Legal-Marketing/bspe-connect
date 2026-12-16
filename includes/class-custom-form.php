@@ -148,7 +148,7 @@ final class Custom_Form {
 	 * it never showed. Labels and copy are left out on purpose: rewording a
 	 * label must not invalidate every cached page.
 	 */
-	public static function signature(): string {
+	public static function signature( bool $legacy = false ): string {
 		if ( ! self::is_active() ) {
 			return 's';
 		}
@@ -164,13 +164,18 @@ final class Custom_Form {
 				$f['max'] ?? null,
 			];
 			foreach ( [ 'step', 'minlength' ] as $constraint ) {
-				if ( isset( $f[ $constraint ] ) ) {
+				if ( ! $legacy && isset( $f[ $constraint ] ) ) {
 					$field_shape[] = [ $constraint => $f[ $constraint ] ];
 				}
 			}
 			$shape[] = $field_shape;
 		}
 		return 'c' . substr( md5( (string) wp_json_encode( $shape ) ), 0, 10 );
+	}
+
+	/** Accept the pre-upgrade shape as well as the current constrained shape. */
+	public static function accepts_signature( string $posted ): bool {
+		return $posted === self::signature() || $posted === self::signature( true );
 	}
 
 	/**
@@ -613,7 +618,9 @@ final class Custom_Form {
 
 				case 'number':
 					$clean = is_scalar( $input ) ? ( preg_replace( '/[^0-9.\-]/', '', (string) $input ) ?? '' ) : '';
-					$error = Real_Value::number_problem( $clean, $field['min'] ?? null, $field['max'] ?? null, ! empty( $field['required'] ) );
+					$error = '' === $clean && is_scalar( $input ) && '' !== trim( (string) $input )
+						? __( 'Please enter a number.', 'bspe-connect' )
+						: Real_Value::number_problem( $clean, $field['min'] ?? null, $field['max'] ?? null, ! empty( $field['required'] ) );
 					if ( '' === $error && '' !== $clean && ! empty( $field['step'] ) ) {
 						$steps = ( (float) $clean - ( $field['min'] ?? 0 ) ) / $field['step'];
 						if ( abs( $steps - round( $steps ) ) > 1e-7 ) {
@@ -662,7 +669,7 @@ final class Custom_Form {
 				default:
 					$value = is_scalar( $input ) ? self::plain_text( (string) $input ) : '';
 					$value = mb_substr( $value, 0, (int) ( $field['maxlength'] ?? 255 ) );
-					$is_name = in_array( $roles_by_key[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true );
+					$is_name = in_array( $roles_by_key[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) || Real_Value::looks_like_initial( $key, $field['label'] ?? '' );
 					$error   = Real_Value::text_problem( $value, $is_name ? Real_Value::NAME : Real_Value::TEXT );
 					break;
 			}

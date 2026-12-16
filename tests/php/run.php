@@ -94,7 +94,7 @@ foreach ( [ '.', '  ..  ', '-' ] as $bad_answer ) {
 	$result = Custom_Form::collect( array_merge( $base, [ 'name' => $bad_answer ] ), $rule_cfg );
 	eq( $result['errors']['name'] ?? '', 'Please enter your real name.', 'placeholder rejected: ' . $bad_answer );
 }
-foreach ( [ 'Al', 'José', 'n/a', 'J', '李' ] as $name ) {
+foreach ( [ 'Al', 'José', 'J', 'X', '李' ] as $name ) {
 	check( ! isset( Custom_Form::collect( array_merge( $base, [ 'name' => $name ] ), $rule_cfg )['errors']['name'] ), 'real name accepted: ' . $name );
 }
 check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => '.' ] ), $rule_cfg )['errors']['story'] ), 'textarea placeholder rejected' );
@@ -116,6 +116,19 @@ $zero_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'a
 check( ! isset( Custom_Form::collect( [ 'amount' => '0' ], $zero_cfg )['errors']['amount'] ), 'explicit zero minimum permits zero' );
 $optional_number = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'amount', 'type' => 'number' ] ] ] ] ] )['config'];
 check( ! isset( Custom_Form::collect( [ 'amount' => '0' ], $optional_number )['errors']['amount'] ), 'optional number permits zero' );
+foreach ( [ 'abc', '$', '.', '--' ] as $number ) {
+	check( isset( Custom_Form::collect( [ 'amount' => $number ], $optional_number )['errors']['amount'] ), 'optional malformed number rejected: ' . $number );
+}
+foreach ( [ '', ' ', '0', '$12.50' ] as $number ) {
+	check( ! isset( Custom_Form::collect( [ 'amount' => $number ], $optional_number )['errors']['amount'] ), 'optional number accepted: ' . $number );
+}
+$text_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'answer', 'type' => 'text', 'required' => true ], [ 'key' => 'middle_initial', 'label' => 'Middle initial', 'type' => 'text', 'required' => true ] ] ] ] ] )['config'];
+foreach ( [ 'x', 'n/a', 'na', 'N/A', '-', '.', 'none', '?' ] as $bad_answer ) {
+	check( isset( Custom_Form::collect( [ 'answer' => $bad_answer, 'middle_initial' => 'X' ], $text_cfg )['errors']['answer'] ), 'placeholder rejected: ' . $bad_answer );
+}
+foreach ( [ 'Y', 'N', '1' ] as $answer ) {
+	eq( Custom_Form::collect( [ 'answer' => $answer, 'middle_initial' => 'X' ], $text_cfg )['errors'], [], 'valid single characters accepted' );
+}
 $good = [
 	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (305) 555-0199', 'email' => 'john@example.com',
 	'city' => 'Austin', 'state' => 'TX', 'employer_name' => 'Acme', 'employer_city' => 'Dallas',
@@ -242,6 +255,10 @@ $with_step = $cfg;
 $with_step['steps'][2]['fields'][0]['step'] = 2;
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $with_step;
 check( Custom_Form::signature() !== $sig1, 'configured step changes signature' );
+eq( Custom_Form::signature( true ), $sig1, 'pre-upgrade signature with existing step is preserved' );
+check( Custom_Form::accepts_signature( $sig1 ), 'cached pre-upgrade step form accepted by stale guard' );
+check( Custom_Form::accepts_signature( Custom_Form::signature() ), 'current constrained signature accepted' );
+check( ! Custom_Form::accepts_signature( 'cdeadbeef00' ), 'unrelated stale form rejected' );
 check( 'c' === $sig1[0] && 11 === strlen( $sig1 ), 'custom signature shape' );
 $cfg_relabel = $cfg; $cfg_relabel['steps'][0]['fields'][0]['label'] = 'Your first name';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg_relabel;

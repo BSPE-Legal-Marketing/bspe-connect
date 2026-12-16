@@ -844,7 +844,9 @@
 		LETTER_OR_DIGIT = /[0-9A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
 	}
 
-	function isPlaceholder(v) {
+	function isPlaceholder(v, isName) {
+		var lower = v.trim().toLowerCase();
+		if ((data.placeholderValues || []).indexOf(lower) !== -1 && !(isName && lower === 'x')) { return true; }
 		var compact = v.replace(/\s+/g, '').toLowerCase();
 		if (!LETTER_OR_DIGIT.test(v) || /^0+$/.test(v)) { return true; }
 		if (compact.length >= 3) {
@@ -912,7 +914,7 @@
 			if (isPlaceholder(value) || !LETTER.test(value)) { err = i18n.words || 'Please describe it in a few words.'; }
 		} else if (type === 'text') {
 			if (wrap.getAttribute('data-kind') === 'name') {
-				if (isPlaceholder(value) || !LETTER.test(value)) { err = i18n.name || 'Please enter your real name.'; }
+				if (isPlaceholder(value, true) || !LETTER.test(value)) { err = i18n.name || 'Please enter your real name.'; }
 			} else if (isPlaceholder(value)) {
 				err = i18n.placeholder || 'Please enter a real answer, not a placeholder.';
 			}
