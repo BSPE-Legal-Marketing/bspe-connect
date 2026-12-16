@@ -54,6 +54,8 @@ jobs:
           test -f build/bspe-connect/uninstall.php
           test -f build/bspe-connect/readme.txt
           test -f build/bspe-connect/vendor/plugin-update-checker/plugin-update-checker.php
+          test -f build/bspe-connect/includes/validation-rules.json
+          test -f build/bspe-connect/vendor/symfony/polyfill-intl-normalizer/Resources/unidata/compatibilityDecomposition.php
           test -d build/bspe-connect/public/assets/icons
           test -d build/bspe-connect/admin/views
 

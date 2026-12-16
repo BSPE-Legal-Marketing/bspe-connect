@@ -665,11 +665,10 @@ final class Custom_Form {
 				default:
 					$multiline = 'textarea' === $type;
 					$max       = (int) ( $field['maxlength'] ?? ( $multiline ? 5000 : 255 ) );
-					$clean     = is_scalar( $input ) ? self::plain_text( (string) $input, $multiline ) : '';
-					$value     = self::trim_answer( mb_substr( $clean, 0, $max ) );
-					if ( in_array( strtolower( $value ), Real_Value::PLACEHOLDERS, true ) ) {
+					$value     = is_scalar( $input ) ? Text_Validation::clean( (string) $input, $multiline, $max ) : '';
+					if ( Text_Validation::is_placeholder( $value ) ) {
 						$error = __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' );
-					} elseif ( '' !== $value && ! empty( $field['minlength'] ) && mb_strlen( $value ) < $field['minlength'] ) {
+					} elseif ( '' !== $value && ! empty( $field['minlength'] ) && mb_strlen( $value, 'UTF-8' ) < $field['minlength'] ) {
 						/* translators: %s: minimum number of characters. */
 						$error = sprintf( __( 'Please enter at least %s characters.', 'bspe-connect' ), $field['minlength'] );
 					}

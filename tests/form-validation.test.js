@@ -8,26 +8,30 @@ const vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const source = read('public/assets/bspe-connect.js');
 const code = source.slice(source.indexOf('\tfunction wrapValue(wrap)'), source.indexOf('\n\tfunction validateStep(index)'));
-// Use the production PHP values that class-frontend.php localizes to JS.
-const php = read('includes/class-real-value.php');
-const placeholderValues = [...php.match(/public const PLACEHOLDERS = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+// Use the production text policy localized by class-frontend.php, and
+// the same cases that exercise Custom_Form::collect in PHP.
+const textValidationRules = JSON.parse(read('includes/validation-rules.json'));
+const textCases = JSON.parse(read('tests/fixtures/text-validation.json'));
 const numberMaxLength = Number(read('includes/class-custom-form.php').match(/public const NUMBER_MAX_LENGTH = (\d+);/)[1]);
 const context = {
-  data: { placeholderValues, numberMaxLength },
+  data: { textValidationRules, numberMaxLength },
   i18n: { minlength: 'Al menos %1$s caracteres.', step: 'Incremento de %s.' },
 };
 context.setFieldError = (_key, error) => { context.error = error; };
 context.clearFieldError = () => { context.error = ''; };
 vm.runInNewContext(code, context);
 
-function validate(type, value, attrs = {}, maxLength = -1) {
+function makeWrap(type, value, attrs, maxLength) {
   const all = { 'data-field': 'test', 'data-type': type, ...attrs };
-  const wrap = {
+  return {
     getAttribute: key => Object.hasOwn(all, key) ? String(all[key]) : null,
     hasAttribute: key => Object.hasOwn(all, key),
     querySelector: () => ({ value, maxLength }),
   };
-  const ok = context.validateWrap(wrap);
+}
+
+function validate(type, value, attrs = {}, maxLength = -1) {
+  const ok = context.validateWrap(makeWrap(type, value, attrs, maxLength));
   assert.equal(ok, context.error === '');
   return context.error;
 }
@@ -54,25 +58,32 @@ test('browser checks the number that will be stored, including step, after curre
   assert.equal(validate('number', '$' + '0'.repeat(39) + '32', { ...required, 'data-step': 1.5 }), '');
 });
 
-test('text and textarea refuse only the shared tokens when filled, without any name/initial exception', () => {
-  for (const type of ['text', 'textarea']) {
-    for (const attrs of [{}, required, { ...required, 'data-kind': 'name' }]) {
-      for (const value of ['.', '-', 'x', 'X', 'n/a', 'na', 'none', '?', '\u00a0N/A\u202f', '<b>NA</b>']) {
-        assert.match(validate(type, value, attrs), /placeholder/, value);
-      }
-      for (const value of ['J', '李', 'Y', 'N', '0', '1', '000', '...', '1111', 'xxx', 'na neighbor', '😀']) {
-        assert.equal(validate(type, value, attrs), '', value);
-      }
+test('custom text validation matches the shared PHP/JS cases', () => {
+  for (const row of textCases) {
+    const label = JSON.stringify(row);
+    const attrs = row.required ? required : {};
+    assert.equal(validate(row.type, row.input, attrs, row.maxlength) === '', row.accept, label);
+    if (Object.hasOwn(row, 'stored')) {
+      const wrap = makeWrap(row.type, row.input, attrs, row.maxlength);
+      assert.equal(context.cleanTextAnswer(row.input, wrap, row.type === 'textarea', textValidationRules), row.stored, label);
     }
   }
 });
 
-test('whitespace is empty; valid optional fields can be omitted but still validate when filled', () => {
+test('cached markup without localized rules defers text validation to PHP', () => {
+  delete context.data.textValidationRules;
+  try {
+    assert.equal(validate('text', 'x x', required), '');
+    assert.match(validate('number', '0', required), /above 0/);
+  } finally {
+    context.data.textValidationRules = textValidationRules;
+  }
+});
+
+test('whitespace is empty; optional numbers can be omitted but still validate when filled', () => {
   for (const value of ['', ' \t\u00a0\ufeff']) {
-    for (const type of ['number', 'text', 'textarea']) {
-      assert.equal(validate(type, value), '');
-      assert.match(validate(type, value, required), /required/);
-    }
+    assert.equal(validate('number', value), '');
+    assert.match(validate('number', value, required), /required/);
   }
   for (const value of ['abc', '12abc', '$', '.', '--', '1e2']) assert.match(validate('number', value), /enter a number/, value);
   for (const value of ['0', '$0.00']) assert.match(validate('number', value), /above 0/, value);

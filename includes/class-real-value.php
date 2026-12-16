@@ -38,9 +38,6 @@ final class Real_Value {
 	public const NAME  = 'name';
 	public const WORDS = 'words';
 
-	/** Exact custom-form text placeholders, also sent to the browser. Empty is handled separately. */
-	public const PLACEHOLDERS = [ '.', '-', 'x', 'n/a', 'na', 'none', '?' ];
-
 	/**
 	 * @param string $kind self::TEXT | self::NAME | self::WORDS
 	 */

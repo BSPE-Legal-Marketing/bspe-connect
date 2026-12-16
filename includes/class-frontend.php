@@ -195,7 +195,7 @@ final class Frontend {
 			self::HANDLE,
 			'BSPE_CONNECT_DATA',
 			[
-				'placeholderValues' => Real_Value::PLACEHOLDERS,
+				'textValidationRules' => Text_Validation::rules(),
 				'numberMaxLength'   => Custom_Form::NUMBER_MAX_LENGTH,
 				'showDelay'        => (int) Settings::get( 'display.show_delay', 3 ),
 				'scrollThreshold'  => max( 0, (int) Settings::get( 'display.scroll_threshold', 0 ) ),

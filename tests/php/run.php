@@ -7,6 +7,7 @@ require __DIR__ . '/connect-stubs.php';
 $root = dirname( __DIR__, 2 );
 require $root . '/includes/class-settings.php';
 require $root . '/includes/class-real-value.php';
+require $root . '/includes/class-text-validation.php';
 require $root . '/includes/class-custom-form.php';
 require $root . '/includes/class-cache-purge.php';
 require $root . '/includes/class-elementor-import.php';
@@ -132,26 +133,21 @@ foreach ( [ true, false ] as $required ) {
 		eq( Custom_Form::collect( [ 'amount' => '$1,234.50' ], $number_cfg )['errors'], [], 'formatted currency still accepted' );
 	}
 }
-foreach ( [ 'text', 'textarea' ] as $type ) {
-	foreach ( [ true, false ] as $required ) {
-		$text_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
-			[ 'key' => 'answer', 'type' => $type, 'required' => $required ],
-		] ] ] ] )['config'];
-		foreach ( [ '.', '-', 'x', 'X', 'n/a', 'na', 'NONE', '?', "\u{00A0}N/A\u{202F}", '<b>NA</b>' ] as $bad_answer ) {
-			check( isset( Custom_Form::collect( [ 'answer' => $bad_answer ], $text_cfg )['errors']['answer'] ), "$type refuses $bad_answer" );
-		}
-		foreach ( [ '', " \t\u{00A0}\u{FEFF}" ] as $blank ) {
-			eq( empty( Custom_Form::collect( [ 'answer' => $blank ], $text_cfg )['errors'] ), ! $required, "only optional $type can be blank" );
-		}
-		foreach ( [ 'Y', 'N', 'J', '李', '0', '1', '000', '...', '1111', 'xxx', 'na neighbor', '😀' ] as $answer ) {
-			eq( Custom_Form::collect( [ 'answer' => $answer ], $text_cfg )['errors'], [], "$type accepts unlisted answer $answer" );
-		}
+// The browser suite runs these exact same cases against validateWrap().
+$text_cases = json_decode( file_get_contents( $root . '/tests/fixtures/text-validation.json' ), true, 512, JSON_THROW_ON_ERROR );
+foreach ( $text_cases as $case ) {
+	$field = [ 'key' => 'answer', 'type' => $case['type'], 'required' => $case['required'] ];
+	if ( isset( $case['maxlength'] ) ) {
+		$field['maxlength'] = $case['maxlength'];
+	}
+	$text_cfg = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ $field ] ] ] ] )['config'];
+	$result   = Custom_Form::collect( [ 'answer' => $case['input'] ], $text_cfg );
+	$label    = wp_json_encode( $case );
+	eq( empty( $result['errors'] ), $case['accept'], 'shared text validation case ' . $label );
+	if ( array_key_exists( 'stored', $case ) ) {
+		eq( $result['values']['answer'], $case['stored'], 'shared stored text case ' . $label );
 	}
 }
-$short_text = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [ [ 'key' => 'answer', 'type' => 'text', 'maxlength' => 1 ] ] ] ] ] )['config'];
-$truncated_text = Custom_Form::collect( [ 'answer' => '.abc' ], $short_text );
-eq( $truncated_text['values']['answer'], '.', 'text is truncated to its stored value' );
-check( isset( $truncated_text['errors']['answer'] ), 'placeholder validation uses truncated text' );
 $good = [
 	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (305) 555-0199', 'email' => 'john@example.com',
 	'city' => 'Austin', 'state' => 'TX', 'employer_name' => 'Acme', 'employer_city' => 'Dallas',
@@ -355,9 +351,11 @@ eq( count( $wpdb->rows ), 2, 'invalid truncated numeric values never reach persi
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
 $response = post_custom( $sig1, array_replace( $good, [ 'city' => ' X ', 'situation' => 'N/A' ] ) );
 eq( array_keys( $response->data['errors'] ?? [] ), [ 'city', 'situation' ], 'direct POST refuses shared placeholders in both text types' );
+$response = post_custom( $sig1, array_replace( $good, [ 'city' => '<3>', 'situation' => '<foo' ] ) );
+eq( $response->data['errors'] ?? [], [ 'city' => 'This field is required.', 'situation' => 'This field is required.' ], 'direct POST treats tag-only and unfinished markup as blank like the browser' );
 
 $optional_only = Custom_Form::normalize( [ 'steps' => [ [ 'fields' => [
-	[ 'key' => 'answer', 'type' => 'text' ], [ 'key' => 'amount', 'type' => 'number' ],
+	[ 'key' => 'answer', 'type' => 'text' ], [ 'key' => 'details', 'type' => 'textarea' ], [ 'key' => 'amount', 'type' => 'number' ],
 ] ] ] ] )['config'];
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $optional_only;
 $optional_sig = Custom_Form::signature();
@@ -366,6 +364,9 @@ foreach ( [ 'abc', '$', '$0.00' ] as $bad ) {
 	check( isset( $response->data['errors']['amount'] ), 'optional-only POST rejects malformed or placeholder number ' . $bad );
 }
 check( post_custom( $optional_sig, [ 'answer' => 'Y', 'amount' => '' ] )->success, 'optional-only POST permits an omitted number' );
+check( post_custom( $optional_sig, [ 'answer' => 'None', 'details' => 'None.' ] )->success, 'optional-only POST accepts legitimate negative answers' );
+$response = post_custom( $optional_sig, [ 'answer' => 'x x', 'details' => 'Ｎ／Ａ n/a' ] );
+eq( array_keys( $response->data['errors'] ?? [] ), [ 'answer', 'details' ], 'optional-only POST refuses repeated placeholders' );
 
 // restore defaults to layout only
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
