@@ -65,7 +65,7 @@ $cf_allowed_label_html = [
 	'i'      => [],
 ];
 
-$cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_allowed_label_html ): void {
+$cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_allowed_label_html, $cf_roles ): void {
 	$key         = (string) $field['key'];
 	$type        = (string) $field['type'];
 	$id          = 'bspe-cf-' . $key;
@@ -94,6 +94,7 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 		data-field="<?php echo esc_attr( $key ); ?>"
 		data-type="<?php echo esc_attr( $type ); ?>"
 		<?php echo $required ? 'data-required="1"' : ''; ?>
+		<?php echo in_array( $cf_roles[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) ? 'data-kind="name"' : ''; ?>
 		<?php if ( 'number' === $type ) : ?>
 			data-min="<?php echo esc_attr( null === ( $field['min'] ?? null ) ? '' : (string) $field['min'] ); ?>"
 			data-max="<?php echo esc_attr( null === ( $field['max'] ?? null ) ? '' : (string) $field['max'] ); ?>"

@@ -6,9 +6,12 @@ require __DIR__ . '/wp-stubs.php';
 require __DIR__ . '/connect-stubs.php';
 $root = dirname( __DIR__, 2 );
 require $root . '/includes/class-settings.php';
+require $root . '/includes/class-real-value.php';
 require $root . '/includes/class-custom-form.php';
 require $root . '/includes/class-cache-purge.php';
 require $root . '/includes/class-elementor-import.php';
+require $root . '/includes/class-elementor-validation.php';
+require $root . '/includes/class-form-handler.php';
 require $root . '/includes/class-webhook.php';
 require $root . '/includes/class-submissions.php';
 require $root . '/includes/class-form-api.php';
@@ -76,14 +79,14 @@ check( count( $derived['warnings'] ) >= 2, 'warnings for derived key + no phone/
 
 /* ---------- collect */
 $good = [
-	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (555) 123-4567', 'email' => 'john@example.com',
+	'fname' => ' John ', 'lname' => 'Smith', 'phone' => '+1 (305) 555-0199', 'email' => 'john@example.com',
 	'city' => 'Austin', 'state' => 'TX', 'employer_name' => 'Acme', 'employer_city' => 'Dallas',
 	'salary' => '$65,000', 'still_employed' => 'No', 'spanish' => 'Yes', 'situation' => "Fired after\ncomplaining.",
 	'evil' => 'ignored',
 ];
 $c = Custom_Form::collect( $good, $cfg );
 eq( $c['errors'], [], 'valid submission has no errors' );
-eq( $c['values']['phone'], '5551234567', 'phone normalized, leading 1 dropped' );
+eq( $c['values']['phone'], '3055550199', 'phone normalized, leading 1 dropped' );
 eq( $c['values']['salary'], '65000', 'salary stripped to digits' );
 check( ! isset( $c['values']['evil'] ), 'unknown keys ignored' );
 eq( $c['core']['name'], 'John Smith', 'core name from first+last' );
@@ -105,11 +108,11 @@ check( false === strpos( $hidden_cfg['steps'][0]['fields'][1]['label'], '<script
 
 /* ---------- webhook payload */
 $p = Webhook::build_payload( $c['core'], $c['values'], $c['rows'], [ 'form_mode' => 'custom', 'source' => 'email', 'page_url' => 'https://btattorneys.test/', 'submission_id' => 7 ] );
-eq( $p['phone_e164'], '+15551234567', 'phone_e164' );
-eq( $p['phone_formatted'], '(555) 123-4567', 'phone_formatted' );
+eq( $p['phone_e164'], '+13055550199', 'phone_e164' );
+eq( $p['phone_formatted'], '(305) 555-0199', 'phone_formatted' );
 eq( $p['first_name'], 'John', 'first_name' );
 eq( $p['state'], 'TX', 'custom key top level' );
-check( ! isset( $p['field_phone'] ) && '5551234567' === $p['phone'], 'custom "phone" that fills the core phone is not duplicated' );
+check( ! isset( $p['field_phone'] ) && '3055550199' === $p['phone'], 'custom "phone" that fills the core phone is not duplicated' );
 $p2 = Webhook::build_payload( [ 'name' => 'A', 'phone' => '5551234567' ], [ 'name' => 'Different' ], [], [] );
 eq( $p2['field_name'] ?? null, 'Different', 'colliding key with a different value kept as field_<key>' );
 check( ! in_array( 'field_phone', Webhook::payload_keys( $cfg ), true ) && in_array( 'employer_city', Webhook::payload_keys( $cfg ), true ), 'payload_keys lists custom keys without duplicates' );
@@ -229,6 +232,73 @@ $prop->setValue( null, [] ); $warn->setValue( null, [] );
 $m->invoke( null, [ 'mode' => 'custom', 'custom_json' => json_encode( [ 'steps' => [ [ 'fields' => [ [ 'type' => 'text' ] ] ] ] ] ) ], $stored );
 check( count( $prop->getValue() ) > 0, 'custom mode: draft errors still block' );
 
+/* ---------- real values (2026-12-16: "." / "-" / $0 reached Lawmatics) */
+use BSPE\Connect\Real_Value;
+use BSPE\Connect\Elementor_Validation;
+foreach ( [ '.', '-', '...', ' - ', '?!', '___', '0', '000', 'xxx', 'aaaa', '1111', '. .' ] as $junk ) {
+	check( '' !== Real_Value::text_problem( $junk ), "text junk refused: '$junk'" );
+}
+foreach ( [ 'Miami', 'Bank OZK', 'Wynwood-Miami, FL', 'NY', '10001', 'Acme 2', 'José', 'Li' ] as $ok ) {
+	eq( Real_Value::text_problem( $ok ), '', "real text accepted: '$ok'" );
+}
+check( '' !== Real_Value::text_problem( '42', Real_Value::NAME ), 'name needs a letter' );
+eq( Real_Value::text_problem( "O'Brien-Smith", Real_Value::NAME ), '', 'real name accepted' );
+check( '' !== Real_Value::text_problem( '12345', Real_Value::WORDS ), 'textarea needs a letter' );
+eq( Real_Value::text_problem( "Fired after I complained.\nPlease call.", Real_Value::WORDS ), '', 'real textarea accepted' );
+eq( Real_Value::text_problem( '' ), '', 'empty left to the required check' );
+check( '' !== Real_Value::number_problem( '0' ), 'salary 0 refused' );
+check( '' !== Real_Value::number_problem( '-5' ), 'negative refused' );
+eq( Real_Value::number_problem( '65000' ), '', 'salary accepted' );
+eq( Real_Value::number_problem( '0', 0.0 ), '', 'explicit min 0 allows 0' );
+foreach ( [ '0000000000', '1234567890', '1055550199', '3051550199', '5555555555', '123' ] as $num ) {
+	check( '' !== Real_Value::phone_problem( $num, 'us' ), "fake US phone refused: $num" );
+}
+eq( Real_Value::phone_problem( '3055550199', 'us' ), '', 'real US phone accepted' );
+eq( Real_Value::phone_problem( Real_Value::us_digits( '13055550199' ), 'us' ), '', 'US phone with country code accepted' );
+eq( Real_Value::phone_problem( '442071234567', 'intl' ), '', 'real intl phone accepted (12 digits)' );
+check( '' !== Real_Value::phone_problem( '123456', 'intl' ), 'intl too short refused' );
+check( '' !== Real_Value::phone_problem( '7777777', 'intl' ), 'intl repeated refused' );
+
+// Custom form (btattorneys schema) with the junk from entry #797 / #740.
+$junk = Custom_Form::collect( [ 'fname' => '.', 'lname' => '-', 'phone' => '0000000000', 'email' => 'a@b.co', 'city' => '.', 'state' => 'FL', 'employer_name' => '-', 'employer_city' => '0', 'salary' => '0', 'still_employed' => 'No', 'spanish' => 'No', 'situation' => '...' ], $cfg );
+eq( array_keys( $junk['errors'] ), [ 'fname', 'lname', 'phone', 'city', 'employer_name', 'employer_city', 'salary', 'situation' ], 'every placeholder field refused on the custom form' );
+eq( $junk['errors']['fname'], 'Please enter your real name.', 'name message' );
+eq( $junk['errors']['salary'], 'Please enter an amount above 0.', 'salary message' );
+eq( Custom_Form::collect( $good, $cfg )['errors'], [], 'real submission still accepted' );
+
+// Standard form.
+$vf = new ReflectionMethod( \BSPE\Connect\Form_Handler::class, 'validate_fields' );
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+$std_errors = $vf->invoke( null, [ 'name' => '.', 'phone' => '1111111111', 'email' => 'a@b.co', 'message' => '-', 'contact_pref' => '' ] );
+eq( array_keys( $std_errors ), [ 'name', 'message', 'phone' ], 'standard form refuses placeholder name, message and fake phone' );
+eq( $vf->invoke( null, [ 'name' => 'Mary Lee', 'phone' => '3055550199', 'email' => 'a@b.co', 'message' => 'Need help with a claim.', 'contact_pref' => '' ] ), [], 'standard form accepts real values' );
+
+// Elementor Pro form fields, shaped like Form_Record::get('fields').
+$ef = [
+	'fname'         => [ 'id' => 'fname', 'type' => 'text', 'title' => 'First Name', 'value' => 'Maria' ],
+	'lname'         => [ 'id' => 'lname', 'type' => 'text', 'title' => 'Last Name', 'value' => '9' ],
+	'phone'         => [ 'id' => 'phone', 'type' => 'tel', 'title' => 'Phone number', 'value' => '(000) 000-0000' ],
+	'city'          => [ 'id' => 'city', 'type' => 'text', 'title' => 'Your location - City', 'value' => '.' ],
+	'employer_name' => [ 'id' => 'employer_name', 'type' => 'text', 'title' => 'Employer Name', 'value' => '-' ],
+	'salary'        => [ 'id' => 'salary', 'type' => 'number', 'title' => 'Annual Salary', 'value' => '0' ],
+	'situation'     => [ 'id' => 'situation', 'type' => 'textarea', 'title' => 'Describe your situation', 'value' => 'I was fired.' ],
+	'subject'       => [ 'id' => 'subject', 'type' => 'honeypot', 'value' => '' ],
+	'step'          => [ 'id' => 'step', 'type' => 'step', 'value' => '' ],
+	'opt'           => [ 'id' => 'opt', 'type' => 'text', 'title' => 'Optional note', 'value' => '' ],
+];
+eq( array_keys( Elementor_Validation::problems( $ef, [] ) ), [ 'lname', 'phone', 'city', 'employer_name', 'salary' ], 'Elementor: junk fields refused, real and empty optional ones left alone' );
+eq( array_keys( Elementor_Validation::problems( [ 'kids' => [ 'id' => 'kids', 'type' => 'number', 'value' => '0' ] ], [ 'kids' => [ 'field_min' => '0' ] ] ) ), [], 'Elementor: number with Min 0 may be 0' );
+$GLOBALS['t_rec_errors'] = [];
+$rec = new class( $ef ) { private $f; public function __construct( $f ) { $this->f = $f; } public function get( $k ) { return 'fields' === $k ? $this->f : [ 'form_name' => 'Connect with team form', 'form_fields' => [] ]; } };
+$ajx = new class { public function add_error( $id, $m ) { $GLOBALS['t_rec_errors'][ $id ] = $m; } };
+Elementor_Validation::validate( $rec, $ajx );
+eq( count( $GLOBALS['t_rec_errors'] ), 5, 'Elementor hook adds one error per junk field' );
+$GLOBALS['t_options']['bspe_connect_settings']['utilities']['real_value_forms'] = false;
+$GLOBALS['t_rec_errors'] = [];
+Elementor_Validation::validate( $rec, $ajx );
+eq( count( $GLOBALS['t_rec_errors'] ), 0, 'Elementor check off when the utility is switched off' );
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+
 /* ---------- template renders */
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
@@ -245,6 +315,7 @@ eq( $xp->query( '//fieldset[@data-bspe-step][@hidden]' )->length, 2, 'steps 2 an
 eq( $xp->query( '//*[@name="bspe_f[state]"]/option' )->length, 51, 'state select: placeholder + 50 options' );
 eq( $xp->query( '//input[@name="bspe_f[phone]"][@data-bspe-phone-mask]' )->length, 1, 'phone mask on tel' );
 eq( $xp->query( '//input[@name="bspe_f[fname]"]' )->item( 0 )->getAttribute( 'autocomplete' ), 'given-name', 'first name autocomplete' );
+eq( $xp->query( '//*[@data-field="fname"][@data-kind="name"]' )->length, 1, 'name field marked for the browser check' );
 eq( $xp->query( '//button[@data-bspe-submit][@hidden]' )->length, 1, 'submit hidden until last step' );
 eq( $xp->query( '//*[@data-bspe-progress-label]' )->item( 0 )->textContent, 'Step 1 of 3', 'progress label' );
 eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation textarea' );

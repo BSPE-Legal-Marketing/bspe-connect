@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.9.2
+Stable tag: 3.10.0
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.10.0 = Real answers only. The lead form (standard and custom) now refuses placeholder answers: text that has no letter or digit (".", "-", "..."), only zeros ("0"), or one character repeated ("xxx", "1111"); names and long text without a letter; amounts of 0 or less in number fields that set no minimum (so a $0 salary is refused; set Min 0 to allow 0); and fake phones (one repeated digit, a counting run like 1234567890, and US numbers whose area code or exchange starts with 0 or 1). The visitor sees the message under the field on that step, and the server checks again. New site utility, on by default: "Real answers in Elementor forms" applies the same rules to Elementor Pro forms before Elementor emails the lead or sends it to Zapier. Phone numbers there must have 7-15 digits.
 
 = 3.9.2 = Intaker now loads on the visitor's first real interaction (pointer, touch, mouse wheel, key or click) instead of on page load, and never in a browser that reports itself automated. Intaker counts every browser that loads its widget as a visit, so scrapers driving a real Chrome were using up the firm's visit allowance. The bar's Chat button starts the download itself if it is pressed first, and keeps polling for the launcher as before. Scrolling alone does not load it, because page scripts and scrapers scroll programmatically.
 

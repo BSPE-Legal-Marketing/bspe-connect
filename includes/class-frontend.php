@@ -223,6 +223,12 @@ final class Frontend {
 					'phoneIntl'    => __( 'Please enter a valid phone number.', 'bspe-connect' ),
 					'number'       => __( 'Please enter a number.', 'bspe-connect' ),
 					'range'        => __( 'Please enter a number in the allowed range.', 'bspe-connect' ),
+					// Real-value rules (Real_Value on the server).
+					'placeholder'  => __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' ),
+					'name'         => __( 'Please enter your real name.', 'bspe-connect' ),
+					'words'        => __( 'Please describe it in a few words.', 'bspe-connect' ),
+					'phoneReal'    => __( 'Please enter a real phone number.', 'bspe-connect' ),
+					'positive'     => __( 'Please enter an amount above 0.', 'bspe-connect' ),
 				],
 				'chat'             => [
 					'enabled'       => (bool) Settings::get( 'chat.enabled', false ),

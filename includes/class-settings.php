@@ -225,6 +225,10 @@ final class Settings {
 				'qr_max_width_px'        => 1240,
 				'external_links_new_tab' => true,
 				'hide_users_rest'        => true,
+				// Refuse placeholder answers (".", "-", "0", "xxx", $0,
+				// 0000000000) in Elementor Pro forms, the way the BSPE
+				// Connect form always does. See Elementor_Validation.
+				'real_value_forms'       => true,
 			],
 			// In-Post Widget — injects a saved shortcode into blog post
 			// content. Posts only (no pages / CPTs). Placement: before
