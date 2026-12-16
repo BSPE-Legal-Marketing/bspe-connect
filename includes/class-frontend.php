@@ -196,6 +196,7 @@ final class Frontend {
 			'BSPE_CONNECT_DATA',
 			[
 				'placeholderValues' => Real_Value::PLACEHOLDERS,
+				'numberMaxLength'   => Custom_Form::NUMBER_MAX_LENGTH,
 				'showDelay'        => (int) Settings::get( 'display.show_delay', 3 ),
 				'scrollThreshold'  => max( 0, (int) Settings::get( 'display.scroll_threshold', 0 ) ),
 				'hideOnScrollUp'   => (bool) Settings::get( 'display.hide_on_scroll_up', false ),
@@ -223,15 +224,16 @@ final class Frontend {
 					'phone'        => __( 'Please enter a 10-digit US phone number.', 'bspe-connect' ),
 					'phoneIntl'    => __( 'Please enter a valid phone number.', 'bspe-connect' ),
 					'number'       => __( 'Please enter a number.', 'bspe-connect' ),
+					/* translators: %s: minimum number of characters. */
 					'minlength'    => __( 'Please enter at least %s characters.', 'bspe-connect' ),
+					/* translators: %s: allowed numeric increment. */
 					'step'         => __( 'Please enter a valid increment of %s.', 'bspe-connect' ),
 					'range'        => __( 'Please enter a number in the allowed range.', 'bspe-connect' ),
 					// Real-value rules (Real_Value on the server).
 					'placeholder'  => __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' ),
-					'name'         => __( 'Please enter your real name.', 'bspe-connect' ),
-					'words'        => __( 'Please describe it in a few words.', 'bspe-connect' ),
 					'phoneReal'    => __( 'Please enter a real phone number.', 'bspe-connect' ),
 					'positive'     => __( 'Please enter an amount above 0.', 'bspe-connect' ),
+					'nonZero'      => __( 'Please enter a non-zero amount.', 'bspe-connect' ),
 				],
 				'chat'             => [
 					'enabled'       => (bool) Settings::get( 'chat.enabled', false ),

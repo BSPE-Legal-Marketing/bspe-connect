@@ -107,8 +107,8 @@ final class Form_Handler {
 		// standard form, refused once the site is in custom mode.
 		$posted_sig   = isset( $_POST['bspe_form_sig'] ) ? sanitize_key( wp_unslash( (string) $_POST['bspe_form_sig'] ) ) : '';
 		$expected_sig = Custom_Form::signature();
-		// Accept pre-upgrade signatures that omitted step and minlength; the
-		// current schema still validates all submitted values server-side.
+		// The legacy signature only checks field shape. Never take constraints
+		// from the page: both signatures follow the same current-schema validation.
 		$stale        = $custom ? ! Custom_Form::accepts_signature( $posted_sig ) : ( '' !== $posted_sig && 's' !== $posted_sig );
 		if ( $stale ) {
 			Logger::log( 'warn', 'Submission from a stale cached form refused — purge the page cache', [ 'posted' => $posted_sig, 'expected' => $expected_sig ] );

@@ -831,30 +831,49 @@
 			return (cb && cb.checked) ? '1' : '';
 		}
 		var el = wrap.querySelector('input:not([type=hidden]), select, textarea');
-		return el ? String(el.value || '').trim() : '';
+		return el ? String(el.value || '') : '';
 	}
 
-	// ----- Real-value rules (mirror of includes/class-real-value.php) -----
-	var LETTER, LETTER_OR_DIGIT;
-	try {
-		LETTER = new RegExp('\\p{L}', 'u');
-		LETTER_OR_DIGIT = new RegExp('[\\p{L}\\p{N}]', 'u');
-	} catch (e) {
-		LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
-		LETTER_OR_DIGIT = /[0-9A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+	// ----- Custom-form value rules (mirror of includes/class-custom-form.php) -----
+	function trimAnswer(value) {
+		return value.replace(/^[\s\u0085\u180e]+|[\s\u0085\u180e]+$/g, '');
 	}
 
-	function isPlaceholder(v, isName) {
-		var lower = v.trim().toLowerCase();
-		if ((data.placeholderValues || []).indexOf(lower) !== -1 && !(isName && lower === 'x')) { return true; }
-		var compact = v.replace(/\s+/g, '').toLowerCase();
-		if (!LETTER_OR_DIGIT.test(v) || /^0+$/.test(v)) { return true; }
-		if (compact.length >= 3) {
-			var first = compact.charAt(0), same = true;
-			for (var i = 1; i < compact.length; i++) { if (compact.charAt(i) !== first) { same = false; break; } }
-			if (same) { return true; }
+	function cleanTextAnswer(value, wrap, multiline) {
+		// Approximate WordPress tag stripping without parsing user input as HTML.
+		// The server still canonicalizes and validates the actual POST.
+		value = value.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+			.replace(/<!--[\s\S]*?-->|<\/?[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/g, '')
+			.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+		value = multiline
+			? value.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n')
+			: value.replace(/[\s\u0085\u180e]+/g, ' ');
+		var input = wrap.querySelector('input, textarea');
+		var max = (input && input.maxLength > 0) ? input.maxLength : (multiline ? 5000 : 255);
+		return trimAnswer(Array.from(trimAnswer(value)).slice(0, max).join(''));
+	}
+
+	function numberProblem(value, wrap) {
+		if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) {
+			return i18n.number || 'Please enter a number.';
 		}
-		return false;
+		var num = Number(value);
+		var min = wrap.getAttribute('data-min');
+		var max = wrap.getAttribute('data-max');
+		var hasMin = min !== null && min !== '';
+		if (!hasMin && num <= 0) { return i18n.positive || 'Please enter an amount above 0.'; }
+		if ((hasMin && num < Number(min)) || (max !== null && max !== '' && num > Number(max))) {
+			return i18n.range || 'Please enter a number in the allowed range.';
+		}
+		if (num === 0 && Number(min) < 0) { return i18n.nonZero || 'Please enter a non-zero amount.'; }
+		var step = Number(wrap.getAttribute('data-step'));
+		if (step > 0) {
+			var increments = (num - (hasMin ? Number(min) : 0)) / step;
+			if (!isFinite(increments) || Math.abs(increments - Math.round(increments)) > 1e-7) {
+				return (i18n.step || 'Please enter a valid increment of %s.').replace(/%(?:1\$)?s/, step);
+			}
+		}
+		return '';
 	}
 
 	function isFakePhone(d) {
@@ -865,9 +884,19 @@
 	function validateWrap(wrap) {
 		var key = wrap.getAttribute('data-field');
 		var type = wrap.getAttribute('data-type');
-		var value = wrapValue(wrap);
+		var raw = trimAnswer(wrapValue(wrap));
+		var isText = type === 'text' || type === 'textarea';
+		var value = raw;
+		if (type === 'number') {
+			value = raw.replace(/[\s\u0085\u180e$,]/g, '').slice(0, data.numberMaxLength || 40);
+		} else if (isText) {
+			value = cleanTextAnswer(value, wrap, type === 'textarea');
+		}
+
 		var err = '';
-		if (value === '') {
+		if (type === 'number' && raw !== '') {
+			err = numberProblem(value, wrap);
+		} else if (value === '') {
 			if (wrap.hasAttribute('data-required')) {
 				if (type === 'select' || type === 'radio' || type === 'checkboxes') {
 					err = i18n.choose || 'Please make a selection.';
@@ -893,35 +922,13 @@
 				}
 			}
 			if (!err && isFakePhone(d)) { err = i18n.phoneReal || 'Please enter a real phone number.'; }
-		} else if (type === 'number') {
-			var n = value.replace(/[^0-9.\-]/g, '');
-			if (n === '' || isNaN(Number(n))) {
-				err = i18n.number || 'Please enter a number.';
-			} else {
-				var min = wrap.getAttribute('data-min');
-				var max = wrap.getAttribute('data-max');
-				var step = Number(wrap.getAttribute('data-step'));
-				if (wrap.hasAttribute('data-required') && (min === null || min === '') && Number(n) <= 0) {
-					err = i18n.positive || 'Please enter an amount above 0.';
-				} else if ((min !== null && min !== '' && Number(n) < Number(min)) || (max !== null && max !== '' && Number(n) > Number(max))) {
-					err = i18n.range || 'Please enter a number in the allowed range.';
-				} else if (step > 0) {
-					var increments = (Number(n) - (min ? Number(min) : 0)) / step;
-					if (Math.abs(increments - Math.round(increments)) > 1e-7) { err = (i18n.step || 'Please enter a valid increment of %s.').replace('%s', step); }
-				}
-			}
-		} else if (type === 'textarea') {
-			if (isPlaceholder(value) || !LETTER.test(value)) { err = i18n.words || 'Please describe it in a few words.'; }
-		} else if (type === 'text') {
-			if (wrap.getAttribute('data-kind') === 'name') {
-				if (isPlaceholder(value, true) || !LETTER.test(value)) { err = i18n.name || 'Please enter your real name.'; }
-			} else if (isPlaceholder(value)) {
-				err = i18n.placeholder || 'Please enter a real answer, not a placeholder.';
-			}
-		}
-		if (!err && value && (type === 'text' || type === 'textarea')) {
+		} else if (isText) {
 			var minlength = Number(wrap.getAttribute('data-minlength'));
-			if (minlength && Array.from(value).length < minlength) { err = (i18n.minlength || 'Please enter at least %s characters.').replace('%s', minlength); }
+			if ((data.placeholderValues || []).indexOf(value.toLowerCase()) !== -1) {
+				err = i18n.placeholder || 'Please enter a real answer, not a placeholder.';
+			} else if (minlength && Array.from(value).length < minlength) {
+				err = (i18n.minlength || 'Please enter at least %s characters.').replace(/%(?:1\$)?s/, minlength);
+			}
 		}
 		if (err) { setFieldError(key, err); } else { clearFieldError(key); }
 		return !err;

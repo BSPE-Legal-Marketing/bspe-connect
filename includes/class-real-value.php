@@ -38,8 +38,8 @@ final class Real_Value {
 	public const NAME  = 'name';
 	public const WORDS = 'words';
 
-	/** Canonical lowercase placeholders, also sent to the browser. */
-	public const PLACEHOLDERS = [ 'x', 'n/a', 'na', '-', '.', 'none', '?' ];
+	/** Exact custom-form text placeholders, also sent to the browser. Empty is handled separately. */
+	public const PLACEHOLDERS = [ '.', '-', 'x', 'n/a', 'na', 'none', '?' ];
 
 	/**
 	 * @param string $kind self::TEXT | self::NAME | self::WORDS
@@ -49,8 +49,7 @@ final class Real_Value {
 		if ( '' === $v ) {
 			return '';
 		}
-		$placeholder = in_array( strtolower( $v ), self::PLACEHOLDERS, true ) && ! ( self::NAME === $kind && 'x' === strtolower( $v ) );
-		if ( $placeholder || ! preg_match( '/[\p{L}\p{N}]/u', $v ) || preg_match( '/^0+$/', $v ) || self::is_one_char_repeated( $v ) ) {
+		if ( ! preg_match( '/[\p{L}\p{N}]/u', $v ) || preg_match( '/^0+$/', $v ) || self::is_one_char_repeated( $v ) ) {
 			return self::NAME === $kind
 				? __( 'Please enter your real name.', 'bspe-connect' )
 				: __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' );
@@ -68,7 +67,7 @@ final class Real_Value {
 	 * @param float|null $min The field's own minimum; null = must be above 0.
 	 * @param float|null $max The field's own maximum.
 	 */
-	public static function number_problem( string $clean, $min = null, $max = null, bool $positive_by_default = true ): string {
+	public static function number_problem( string $clean, $min = null, $max = null ): string {
 		if ( '' === $clean ) {
 			return '';
 		}
@@ -76,7 +75,7 @@ final class Real_Value {
 			return __( 'Please enter a number.', 'bspe-connect' );
 		}
 		$num = (float) $clean;
-		if ( $positive_by_default && null === $min && $num <= 0 ) {
+		if ( null === $min && $num <= 0 ) {
 			return __( 'Please enter an amount above 0.', 'bspe-connect' );
 		}
 		if ( ( null !== $min && $num < $min ) || ( null !== $max && $num > $max ) ) {
@@ -123,14 +122,7 @@ final class Real_Value {
 	 * Does a field key / label read like a person's name field?
 	 * Used where no explicit role exists (Elementor forms).
 	 */
-	public static function looks_like_initial( string $key, string $label = '' ): bool {
-		return (bool) preg_match( '/(^|[_\s-])(middle[_\s-]*)?initial$/i', $key ) || (bool) preg_match( '/^(middle\s+)?initial$/i', trim( $label ) );
-	}
-
 	public static function looks_like_name( string $key, string $label = '' ): bool {
-		if ( self::looks_like_initial( $key, $label ) ) {
-			return true;
-		}
 		$key = strtolower( $key );
 		if ( in_array( $key, [ 'name', 'fname', 'lname', 'first_name', 'last_name', 'firstname', 'lastname', 'full_name', 'fullname', 'your_name', 'first', 'last', 'surname' ], true ) ) {
 			return true;
