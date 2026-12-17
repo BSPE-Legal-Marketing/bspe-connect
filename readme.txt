@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.10.2
+Stable tag: 3.10.3
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.10.3 = One "real answers" rule everywhere. Custom forms again refuse text that is only zeros ("0", "000") or one repeated character ("aaa", "111"), names without a letter and messages without a letter, which 3.10.2 had started to accept; the standard form and Elementor forms now also refuse the placeholder words "x" and "n/a". Browser and server apply the same checks.
 
 = 3.10.2 = Custom forms refuse placeholder answers such as '.', '-', 'x', 'n/a' in required fields and 0 / $0.00 in required number fields; browser and server use the same rules.
 

@@ -580,6 +580,8 @@ final class Custom_Form {
 		$values = [];
 		$errors = [];
 		$rows   = [];
+		// Name roles get the stricter Real_Value::NAME check (a name needs a letter).
+		$name_keys = array_keys( array_intersect( array_flip( self::effective_roles( $config ) ), [ 'first_name', 'last_name', 'full_name' ] ) );
 
 		foreach ( self::all_fields( $config ) as $field ) {
 			$key   = (string) $field['key'];
@@ -666,8 +668,11 @@ final class Custom_Form {
 					$multiline = 'textarea' === $type;
 					$max       = (int) ( $field['maxlength'] ?? ( $multiline ? 5000 : 255 ) );
 					$value     = is_scalar( $input ) ? Text_Validation::clean( (string) $input, $multiline, $max ) : '';
+					$kind = in_array( $key, $name_keys, true ) ? Real_Value::NAME : ( $multiline ? Real_Value::WORDS : Real_Value::TEXT );
 					if ( Text_Validation::is_placeholder( $value ) ) {
 						$error = __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' );
+					} elseif ( '' !== ( $real = Real_Value::text_problem( $value, $kind ) ) ) {
+						$error = $real; // "0", "000", "aaa", a name or a message with no letter.
 					} elseif ( '' !== $value && ! empty( $field['minlength'] ) && mb_strlen( $value, 'UTF-8' ) < $field['minlength'] ) {
 						/* translators: %s: minimum number of characters. */
 						$error = sprintf( __( 'Please enter at least %s characters.', 'bspe-connect' ), $field['minlength'] );

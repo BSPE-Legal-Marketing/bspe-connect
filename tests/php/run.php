@@ -97,10 +97,11 @@ foreach ( [ '.', '-', 'X' ] as $bad_answer ) {
 	$result = Custom_Form::collect( array_merge( $base, [ 'name' => $bad_answer ] ), $rule_cfg );
 	eq( $result['errors']['name'] ?? '', 'Please enter a real answer, not a placeholder.', 'same placeholder policy for role-tagged names: ' . $bad_answer );
 }
-foreach ( [ 'Al', 'José', 'J', '李', '0' ] as $name ) {
+foreach ( [ 'Al', 'José', 'J', '李' ] as $name ) {
 	check( ! isset( Custom_Form::collect( array_merge( $base, [ 'name' => $name ] ), $rule_cfg )['errors']['name'] ), 'unlisted answer accepted: ' . $name );
 }
 check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => '.' ] ), $rule_cfg )['errors']['story'] ), 'textarea placeholder rejected' );
+check( isset( Custom_Form::collect( array_merge( $base, [ 'name' => '0' ] ), $rule_cfg )['errors']['name'] ), 'a name of only 0 is refused (3.10.3)' );
 check( isset( Custom_Form::collect( array_merge( $base, [ 'story' => 'abc' ] ), $rule_cfg )['errors']['story'] ), 'textarea minlength enforced' );
 foreach ( [ '0', '100001', '1.5' ] as $number ) {
 	check( isset( Custom_Form::collect( array_merge( $base, [ 'salary' => $number ] ), $rule_cfg )['errors']['salary'] ), 'number constraint rejected: ' . $number );
@@ -315,12 +316,12 @@ function post_custom( string $signature, array $answers ): Test_Json_Response {
 
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $with_step;
 $step_two_sig = Custom_Form::signature();
-$cached_answers = array_replace( $good, [ 'salary' => '2', 'city' => '0', 'situation' => '1' ] );
+$cached_answers = array_replace( $good, [ 'salary' => '2', 'city' => 'Y', 'situation' => 'N' ] );
 $accepted = post_custom( $sig1, $cached_answers );
-check( $accepted->success, 'pre-upgrade signature accepts valid step=2 and one-digit text and textarea' );
+check( $accepted->success, 'pre-upgrade signature accepts valid step=2 and one-character text and textarea' );
 $saved_rows = Submissions::decode_fields( $wpdb->rows[0]['fields_json'] ?? null );
 $saved_values = array_column( $saved_rows, 'value', 'key' );
-eq( [ $saved_values['salary'] ?? null, $saved_values['city'] ?? null, $saved_values['situation'] ?? null ], [ '2', '0', '1' ], 'valid cached POST persists the exact accepted answers' );
+eq( [ $saved_values['salary'] ?? null, $saved_values['city'] ?? null, $saved_values['situation'] ?? null ], [ '2', 'Y', 'N' ], 'valid cached POST persists the exact accepted answers' );
 
 $changed_step = $with_step;
 $changed_step['steps'][2]['fields'][0]['step'] = 1.5;
@@ -414,6 +415,15 @@ eq( Real_Value::text_problem( "O'Brien-Smith", Real_Value::NAME ), '', 'real nam
 check( '' !== Real_Value::text_problem( '12345', Real_Value::WORDS ), 'textarea needs a letter' );
 eq( Real_Value::text_problem( "Fired after I complained.\nPlease call.", Real_Value::WORDS ), '', 'real textarea accepted' );
 eq( Real_Value::text_problem( '' ), '', 'empty left to the required check' );
+// 3.10.3: both rule sets apply everywhere (3.10.2 dropped "0", "aaa" and digit-only names on custom forms).
+check( '' !== Real_Value::text_problem( 'n/a' ), 'shared placeholder word n/a refused on standard + Elementor forms' );
+check( '' !== Real_Value::text_problem( 'X', Real_Value::NAME ), 'single x refused as a name' );
+eq( Real_Value::text_problem( 'N/A; I changed jobs.', Real_Value::WORDS ), '', 'real answer mentioning N/A accepted' );
+$bt_union = Custom_Form::collect( [ 'fname' => '123', 'lname' => 'aaa', 'city' => '0', 'employer_name' => 'n/a', 'situation' => '1111' ], $cfg )['errors'];
+foreach ( [ 'fname', 'lname', 'city', 'employer_name', 'situation' ] as $k ) {
+	check( isset( $bt_union[ $k ] ), "BT custom form refuses junk in $k (3.10.3 union)" );
+}
+eq( $bt_union['fname'] ?? '', 'Please enter your real name.', 'digit-only first name gets the name message' );
 check( '' !== Real_Value::number_problem( '0' ), 'salary 0 refused' );
 check( '' !== Real_Value::number_problem( '-5' ), 'negative refused' );
 eq( Real_Value::number_problem( '65000' ), '', 'salary accepted' );
@@ -429,7 +439,7 @@ check( '' !== Real_Value::phone_problem( '7777777', 'intl' ), 'intl repeated ref
 
 // Custom form (BT Law): exact text placeholders, fake phone and zero salary.
 $junk = Custom_Form::collect( [ 'fname' => '.', 'lname' => '-', 'phone' => '0000000000', 'email' => 'a@b.co', 'city' => '.', 'state' => 'FL', 'employer_name' => '-', 'employer_city' => '0', 'salary' => '0', 'still_employed' => 'No', 'spanish' => 'No', 'situation' => '?' ], $cfg );
-eq( array_keys( $junk['errors'] ), [ 'fname', 'lname', 'phone', 'city', 'employer_name', 'salary', 'situation' ], 'BT Law refuses exact placeholders without rejecting text 0' );
+eq( array_keys( $junk['errors'] ), [ 'fname', 'lname', 'phone', 'city', 'employer_name', 'employer_city', 'salary', 'situation' ], 'BT Law refuses placeholders, including text 0 (3.10.3)' );
 eq( $junk['errors']['fname'], 'Please enter a real answer, not a placeholder.', 'custom text placeholder message' );
 eq( $junk['errors']['salary'], 'Please enter an amount above 0.', 'salary message' );
 eq( Custom_Form::collect( $good, $cfg )['errors'], [], 'real submission still accepted' );
