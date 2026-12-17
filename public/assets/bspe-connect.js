@@ -868,6 +868,29 @@
 		});
 	}
 
+	// Mirror of Real_Value::text_problem() in PHP.
+	var LETTER, LETTER_OR_DIGIT;
+	try {
+		LETTER = new RegExp('\\p{L}', 'u');
+		LETTER_OR_DIGIT = new RegExp('[\\p{L}\\p{N}]', 'u');
+	} catch (e) {
+		LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+		LETTER_OR_DIGIT = /[0-9A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/;
+	}
+
+	function realValueProblem(value, wrap, multiline) {
+		var compact = value.replace(/\s+/g, '').toLowerCase();
+		var chars = Array.from(compact);
+		var repeated = chars.length >= 3 && chars.every(function (c) { return c === chars[0]; });
+		var isName = wrap.getAttribute('data-kind') === 'name';
+		if (!LETTER_OR_DIGIT.test(value) || /^0+$/.test(compact) || repeated) {
+			return isName ? (i18n.name || 'Please enter your real name.') : (i18n.placeholder || 'Please enter a real answer, not a placeholder.');
+		}
+		if (isName && !LETTER.test(value)) { return i18n.name || 'Please enter your real name.'; }
+		if (multiline && !LETTER.test(value)) { return i18n.words || 'Please describe it in a few words.'; }
+		return '';
+	}
+
 	function textProblem(value, wrap, multiline) {
 		var rules = data.textValidationRules;
 		// Older cached markup might not have the localized policy. In that case
@@ -876,6 +899,8 @@
 		value = cleanTextAnswer(value, wrap, multiline, rules);
 		if (value === '') { return wrap.hasAttribute('data-required') ? (i18n.required || 'This field is required.') : ''; }
 		if (isPlaceholderText(value, rules)) { return i18n.placeholder || 'Please enter a real answer, not a placeholder.'; }
+		var real = realValueProblem(value, wrap, multiline);
+		if (real) { return real; }
 		var minlength = Number(wrap.getAttribute('data-minlength'));
 		if (minlength && Array.from(value).length < minlength) {
 			return (i18n.minlength || 'Please enter at least %s characters.').replace(/%(?:1\$)?s/, minlength);

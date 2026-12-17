@@ -94,7 +94,9 @@ test('whitespace is empty; optional numbers can be omitted but still validate wh
 test('text checks are applied after canonicalization and use localized length/increment messages', () => {
   assert.match(validate('text', '.abc', required, 1), /placeholder/);
   assert.match(validate('textarea', '?abc', required, 1), /placeholder/);
-  assert.equal(validate('textarea', '😀', { 'data-minlength': 2 }), 'Al menos 2 caracteres.');
+  assert.equal(validate('textarea', '\u{1D49C}', { 'data-minlength': 2 }), 'Al menos 2 caracteres.'); // one letter outside the BMP counts as 1 character
+  assert.equal(validate('text', '123', { ...required, 'data-kind': 'name' }), 'Please enter your real name.');
+  assert.equal(validate('textarea', '12345', required), 'Please describe it in a few words.');
   assert.equal(validate('text', 'A    B', { 'data-minlength': 4 }), 'Al menos 4 caracteres.');
   assert.equal(validate('number', '3', { 'data-step': 2 }), 'Incremento de 2.');
 });

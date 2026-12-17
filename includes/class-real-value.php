@@ -25,6 +25,8 @@ defined( 'ABSPATH' ) || exit;
  *   - no letter and no digit at all ("." "-" "..." "?!" "___")
  *   - only zeros ("0", "000")
  *   - one character repeated, 3 times or more ("xxx", "aaaa", "1111")
+ *   - the shared placeholder words in includes/validation-rules.json ("x", "n/a"),
+ *     via Text_Validation::is_placeholder()
  *   - names and long text (messages, "describe your situation"): no letter
  *   - numbers: 0 or less, unless the field's own minimum allows it
  *   - phones: too few / too many digits, one digit repeated ("0000000000"),
@@ -46,7 +48,8 @@ final class Real_Value {
 		if ( '' === $v ) {
 			return '';
 		}
-		if ( ! preg_match( '/[\p{L}\p{N}]/u', $v ) || preg_match( '/^0+$/', $v ) || self::is_one_char_repeated( $v ) ) {
+		$listed = class_exists( Text_Validation::class ) && Text_Validation::is_placeholder( $v ); // "n/a", "x" (validation-rules.json)
+		if ( $listed || ! preg_match( '/[\p{L}\p{N}]/u', $v ) || preg_match( '/^0+$/', $v ) || self::is_one_char_repeated( $v ) ) {
 			return self::NAME === $kind
 				? __( 'Please enter your real name.', 'bspe-connect' )
 				: __( 'Please enter a real answer, not a placeholder.', 'bspe-connect' );
