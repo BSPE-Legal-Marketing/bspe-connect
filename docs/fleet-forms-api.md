@@ -112,7 +112,7 @@ Implementation notes:
 - Tests: mirror `schema-controls.test.ts` (connectorRequest mocked: dry-run default, confirm required, 409 passthrough, 404 → refusal, untrusted wrapping, capability parity). Then `npm test`, `npm run typecheck`, `npm run docs:generate`, and commit the regenerated docs.
 - Optional dashboard: a per-site "Lead form" panel showing mode, steps and fields (read-only), revision history with a Restore button, and a "Send test lead" button.
 
-## 5. Operating rules (add these to the MCP server instructions / BSPE `wordpress` skill)
+## 5. Operating rules (add these to the MCP server instructions / BSPE `aia-wordpress` skill)
 
 1. **Read first.** `connect_status` → `connect_get_form`. Note `revision`, `mode`, `effective_roles`, `webhook.url` host and `webhook_keys`.
 2. **Mirror the website form.** When asked to "match the site's form", call `connect_list_elementor_forms` and pick the form the live pages render. A page's hidden `form_id`/`post_id` identify it; a global widget shows up as its template post. Then `connect_import_elementor_form` with `apply: false`, show the user the steps, fields and warnings, and apply only after they agree.
