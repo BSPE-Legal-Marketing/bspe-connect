@@ -515,5 +515,16 @@ eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation
 eq( $xp->query( '//*[@data-bspe-error]' )->length, 12, 'one error slot per field' );
 file_put_contents( sys_get_temp_dir() . '/bspe-cf-render.html', $html );
 
+// Lead source: the line comes from the BSPE Connector only, and only when its switch is on.
+eq( Form_Handler::lead_source_line(), '', 'no connector: no lead-source line' );
+eval( 'final class BSPE_Lead_Source { public static $on = false; public static $records = 0;
+	public static function enabled() { return self::$on; }
+	public static function record() { self::$records++; return "Likely source: Google - page https://firm.example/dwi/"; } }' );
+eq( Form_Handler::lead_source_line(), '', 'connector switch off: no line' );
+eq( \BSPE_Lead_Source::$records, 0, 'connector switch off: lead not counted by us' );
+\BSPE_Lead_Source::$on = true;
+eq( Form_Handler::lead_source_line(), 'Likely source: Google - page https://firm.example/dwi/', 'connector switch on: line returned' );
+eq( \BSPE_Lead_Source::$records, 1, 'connector switch on: lead counted once' );
+
 echo "\n$passes passed, $fails failed\n";
 exit( $fails ? 1 : 0 );

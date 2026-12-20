@@ -261,6 +261,11 @@ final class Mailer {
 								</a>
 							</p>
 						<?php endif; ?>
+						<?php if ( ! empty( $vars['lead_source'] ) && is_string( $vars['lead_source'] ) ) : ?>
+							<p class="bspe-meta" style="margin:8px 0 0;font-size:12px;color:<?php echo esc_attr( $muted_fg ); ?>;line-height:1.5;word-break:break-all;">
+								<?php echo esc_html( $vars['lead_source'] ); ?>
+							</p>
+						<?php endif; ?>
 					</td>
 				</tr>
 			</table>

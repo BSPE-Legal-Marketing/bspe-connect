@@ -170,6 +170,11 @@ final class Form_Handler {
 		if ( $custom ) {
 			$mail_vars['rows'] = $rows;
 		}
+		// Only when BSPE switched lead source on for this site (see lead_source_line()).
+		$lead_source = self::lead_source_line();
+		if ( '' !== $lead_source ) {
+			$mail_vars['lead_source'] = $lead_source;
+		}
 
 		$mail_ok = Mailer::send( $mail_vars );
 		if ( $row_id ) {
@@ -318,6 +323,29 @@ final class Form_Handler {
 	/* -----------------------------------------------------------------
 	 * Helpers
 	 * ----------------------------------------------------------------- */
+
+	/**
+	 * The "Likely source: … - page …" line for this lead, or ''.
+	 *
+	 * Owned by the BSPE Connector (fleet-control): it holds the per-site switch only
+	 * BSPE can turn on, reads the first-visit cookie it writes, and counts this lead
+	 * by source in the same monthly count as Elementor Pro leads. Without the
+	 * connector, or with the switch off, the email is exactly what it was.
+	 * Never throws: a reporting line must not cost the firm a lead.
+	 */
+	public static function lead_source_line(): string {
+		if ( ! class_exists( '\BSPE_Lead_Source' ) || ! method_exists( '\BSPE_Lead_Source', 'record' ) ) {
+			return '';
+		}
+		try {
+			if ( ! \BSPE_Lead_Source::enabled() ) {
+				return '';
+			}
+			return substr( (string) \BSPE_Lead_Source::record(), 0, 600 );
+		} catch ( \Throwable $e ) {
+			return '';
+		}
+	}
 
 	private static function clean_source( string $raw ): string {
 		$raw = strtolower( trim( $raw ) );
