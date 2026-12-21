@@ -721,7 +721,7 @@ final class Custom_Form {
 		$min   = $field['min'] ?? null;
 		$max   = $field['max'] ?? null;
 		$num   = (float) $value;
-		if ( self::is_bt_salary( $field ) && $num < 1000 ) {
+		if ( self::is_bt_salary( $field ) && Real_Value::below_one_thousand( $value ) ) {
 			return __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
 		}
 		$error = Real_Value::number_problem( $value, $min, $max );

@@ -1,7 +1,7 @@
 /* BT Law's Elementor Connect form: the server enforces the same rule. */
 (function () {
 	'use strict';
-	var formSelector = 'form.elementor-form[name="Connect with team form"]';
+	var formSelector = 'form.elementor-form[name="Connect with team form"], form.elementor-form[name="Formulario de conexión con el equipo"]';
 	var fieldSelector = '[name="form_fields[salary]"]';
 	var message = 'Please enter your yearly salary before taxes (for example 45,000).';
 	function clean(value) { return value.replace(/[\s\u0085\u180e$,]/g, ''); }
@@ -13,18 +13,21 @@
 	}
 	function validate(input, normalize) {
 		if (!setup(input)) { return true; }
-		var raw = input.value.trim();
+		var raw = input.value.replace(/^[\s\u0085\u180e]+|[\s\u0085\u180e]+$/g, '');
 		var value = clean(raw);
 		var error = '';
 		if (raw !== '') {
 			if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) { error = 'Please enter a number.'; }
-			else if (Number(value) < 1000) { error = message; }
+			else if (value.charAt(0) === '-' || value.split('.')[0].replace(/^0+/, '').length < 4) {
+				error = input.form.getAttribute && input.form.getAttribute('name') === 'Formulario de conexión con el equipo'
+					? 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).' : message;
+			}
 		}
 		input.setCustomValidity(error);
 		if (normalize && !error && raw !== '') { input.value = value; }
 		return !error;
 	}
-	document.querySelectorAll(formSelector + ' ' + fieldSelector).forEach(setup);
+	document.querySelectorAll(formSelector.split(', ').map(function (selector) { return selector + ' ' + fieldSelector; }).join(', ')).forEach(setup);
 	document.addEventListener('focusin', function (event) {
 		if (event.target.matches(fieldSelector)) { setup(event.target); }
 	}, true);

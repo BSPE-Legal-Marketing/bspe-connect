@@ -38,7 +38,7 @@ final class Elementor_Validation {
 	}
 
 	public static function enqueue_bt_salary(): void {
-		if ( self::enabled() && self::is_bt_site() ) {
+		if ( self::is_bt_site() ) {
 			wp_enqueue_script( 'bspe-bt-elementor-salary', BSPE_CONNECT_URL . 'public/assets/bt-elementor-salary.js', [], BSPE_CONNECT_VERSION, true );
 		}
 	}
@@ -52,7 +52,7 @@ final class Elementor_Validation {
 	 * @param object $ajax_handler \ElementorPro\Modules\Forms\Classes\Ajax_Handler
 	 */
 	public static function validate( $record, $ajax_handler ): void {
-		if ( ! self::enabled() || ! is_object( $record ) || ! is_object( $ajax_handler ) || ! method_exists( $record, 'get' ) || ! method_exists( $ajax_handler, 'add_error' ) ) {
+		if ( ! is_object( $record ) || ! is_object( $ajax_handler ) || ! method_exists( $record, 'get' ) || ! method_exists( $ajax_handler, 'add_error' ) ) {
 			return;
 		}
 
@@ -63,7 +63,7 @@ final class Elementor_Validation {
 
 		$form_settings = $record->get( 'form_settings' );
 		$form_name = is_array( $form_settings ) ? (string) ( $form_settings['form_name'] ?? '' ) : '';
-		$errors = self::problems( $fields, self::field_settings( $record ), $form_name );
+		$errors = self::problems( $fields, self::field_settings( $record ), $form_name, self::enabled() );
 		foreach ( $errors as $id => $message ) {
 			$ajax_handler->add_error( $id, $message );
 		}
@@ -83,7 +83,7 @@ final class Elementor_Validation {
 	 * @param array<string,array<string,mixed>> $settings The form's field settings, keyed by custom_id.
 	 * @return array<string,string> field id => message
 	 */
-	public static function problems( array $fields, array $settings, string $form_name = '' ): array {
+	public static function problems( array $fields, array $settings, string $form_name = '', bool $general_enabled = true ): array {
 		$errors = [];
 		foreach ( $fields as $id => $field ) {
 			if ( ! is_array( $field ) ) {
@@ -96,6 +96,13 @@ final class Elementor_Validation {
 				continue;
 			}
 
+			$bt_salary = self::is_bt_site() && in_array( $form_name, [ 'Connect with team form', 'Formulario de conexión con el equipo' ], true ) && 'salary' === $id && 'number' === $type;
+			if ( ! $general_enabled && ! $bt_salary ) {
+				continue;
+			}
+			if ( $bt_salary && preg_match( '/^[\s\x{FEFF}]*$/u', $value ) ) {
+				continue;
+			}
 			switch ( $type ) {
 				case 'text':
 					$kind    = Real_Value::looks_like_name( $id, (string) ( $field['title'] ?? '' ) ) ? Real_Value::NAME : Real_Value::TEXT;
@@ -108,14 +115,18 @@ final class Elementor_Validation {
 					$problem = Real_Value::phone_problem( preg_replace( '/\D/', '', $value ) ?? '', 'intl' );
 					break;
 				case 'number':
-					if ( self::is_bt_site() && 'Connect with team form' === $form_name && 'salary' === $id ) {
+					if ( $bt_salary ) {
 						$clean = preg_replace( '/[\s\x{FEFF}$,]/u', '', $value ) ?? '';
 						if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $clean ) ) {
 							$problem = __( 'Please enter a number.', 'bspe-connect' );
-						} elseif ( (float) $clean < 1000 ) {
-							$problem = __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
-						} else {
+						} elseif ( Real_Value::below_one_thousand( $clean ) ) {
+							$problem = 'Formulario de conexión con el equipo' === $form_name
+								? __( 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).', 'bspe-connect' )
+								: __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
+						} elseif ( $general_enabled ) {
 							$problem = Real_Value::number_problem( $clean, self::number_setting( $settings[ $id ]['field_min'] ?? null ), self::number_setting( $settings[ $id ]['field_max'] ?? null ) );
+						} else {
+							$problem = '';
 						}
 						break;
 					}

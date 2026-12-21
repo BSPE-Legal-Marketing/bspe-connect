@@ -530,6 +530,36 @@ $GLOBALS['t_home_url'] = 'https://other.example';
 check( ! isset( Custom_Form::collect( [ 'salary' => '600' ], $cfg )['errors']['salary'] ), 'other sites unaffected' );
 $GLOBALS['t_home_url'] = 'https://btattorneys.com';
 
+/* ---------- regressions for BT salary */
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$spanish_form = 'Formulario de conexión con el equipo';
+$spanish_message = 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).';
+foreach ( [ '999.6', '999.99999999999999', '000999.99999999999999', '-1000' ] as $amount ) {
+    eq( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ?? '', $salary_message, 'custom exact salary ' . $amount );
+    $bt_fields['salary']['value'] = $amount;
+    eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ?? '', $salary_message, 'Elementor exact salary ' . $amount );
+    eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form )['salary'] ?? '', $spanish_message, 'Spanish Elementor exact salary ' . $amount );
+}
+foreach ( [ '1000', '0001000.000', '1000.00000000000001', '10000', '', "\u{00A0}", "\u{0085}", "\u{180E}", "\u{FEFF}" ] as $amount ) {
+    $bt_fields['salary']['value'] = $amount;
+    eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form ), [], 'Spanish Elementor accepts ' . $amount );
+    eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'English Elementor accepts ' . $amount );
+}
+$bt_fields['salary']['value'] = '600';
+$GLOBALS['t_options']['bspe_connect_settings']['utilities']['real_value_forms'] = false;
+$GLOBALS['t_rec_errors'] = [];
+Elementor_Validation::validate( new class( $bt_fields, $spanish_form ) { private $fields; private $name; public function __construct( $fields, $name ) { $this->fields = $fields; $this->name = $name; } public function get( $key ) { return 'fields' === $key ? $this->fields : [ 'form_name' => $this->name, 'form_fields' => [] ]; } }, $ajx );
+eq( $GLOBALS['t_rec_errors']['salary'] ?? '', $spanish_message, 'BT salary enforced when utility disabled' );
+eq( Elementor_Validation::problems( $bt_fields, [], 'Other form', false ), [], 'disabled utility leaves other BT forms alone' );
+$bt_fields['salary']['value'] = '';
+eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form, false ), [], 'disabled utility leaves blank to Elementor required check' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+$bt_fields['salary']['value'] = '600';
+eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form, false ), [], 'disabled utility leaves other sites alone' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+check( isset( Custom_Form::collect( [ 'salary' => '' ], $cfg )['errors']['salary'] ), 'BT required salary still required' );
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+
 /* ---------- template renders */
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
