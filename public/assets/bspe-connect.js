@@ -908,13 +908,14 @@
 		return '';
 	}
 
-	function numberProblem(value, wrap) {
+	function numberProblem(value, wrap, typed) {
 		if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) {
 			return i18n.number || 'Please enter a number.';
 		}
 		var num = Number(value);
 		var btSalaryMessage = wrap.getAttribute('data-bt-salary-message');
-		if (btSalaryMessage && (value.charAt(0) === '-' || value.split('.')[0].replace(/^0+/, '').length < 4)) { return btSalaryMessage; }
+		// A comma not followed by three digits is a decimal comma: 999,99 is not 99999.
+		if (btSalaryMessage && (value.charAt(0) === '-' || value.split('.')[0].replace(/^0+/, '').length < 4 || /,(?!\d{3}(?!\d))/.test(typed.replace(/[\s\u0085\u180e]/g, '')))) { return btSalaryMessage; }
 		var min = wrap.getAttribute('data-min');
 		var max = wrap.getAttribute('data-max');
 		var hasMin = min !== null && min !== '';
@@ -947,7 +948,7 @@
 		if (type === 'text' || type === 'textarea') {
 			err = textProblem(raw, wrap, type === 'textarea');
 		} else if (type === 'number' && value !== '') {
-			err = numberProblem(value.replace(/[\s\u0085\u180e$,]/g, '').slice(0, data.numberMaxLength || 40), wrap);
+			err = numberProblem(value.replace(/[\s\u0085\u180e$,]/g, '').slice(0, data.numberMaxLength || 40), wrap, value);
 		} else if (value === '') {
 			if (wrap.hasAttribute('data-required')) {
 				if (type === 'select' || type === 'radio' || type === 'checkboxes') {

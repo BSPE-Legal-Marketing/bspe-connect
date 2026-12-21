@@ -296,11 +296,11 @@ $wpdb = new class {
 	public function insert( $table, $row, $formats ) { $this->rows[] = $row; return 1; }
 	public function update( ...$args ) { return 1; }
 };
-function post_custom( string $signature, array $answers ): Test_Json_Response {
+function post_custom( string $signature, array $answers, array $extra = [] ): Test_Json_Response {
 	$original_post = $_POST;
 	$remote_addr = $_SERVER['REMOTE_ADDR'] ?? null;
 	unset( $_SERVER['REMOTE_ADDR'] );
-	$_POST = [ 'bspe_connect_nonce' => 'nonce', 'bspe_form_sig' => $signature, Custom_Form::POST_KEY => $answers ];
+	$_POST = [ 'bspe_connect_nonce' => 'nonce', 'bspe_form_sig' => $signature, Custom_Form::POST_KEY => $answers ] + $extra;
 	try {
 		Form_Handler::handle();
 	} catch ( Test_Json_Response $response ) {
@@ -622,6 +622,49 @@ eq( $xp->query( '//*[@data-bspe-progress-label]' )->item( 0 )->textContent, 'Ste
 eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation textarea' );
 eq( $xp->query( '//*[@data-bspe-error]' )->length, 12, 'one error slot per field' );
 file_put_contents( sys_get_temp_dir() . '/bspe-cf-render.html', $html );
+
+/* ---------- BT salary on the BSPE Connect bar form: decimal commas and Spanish copy */
+$render_bar = function ( string $locale ) use ( $root ): array {
+	$GLOBALS['t_locale'] = $locale;
+	$turnstile_enabled = false; $turnstile_site_key = '';
+	ob_start();
+	require $root . '/public/templates/form-custom.php';
+	$dom = new DOMDocument();
+	$dom->loadHTML( '<?xml encoding="utf-8"?><div>' . ob_get_clean() . '</div>' );
+	$xp = new DOMXPath( $dom );
+	$hidden = [];
+	foreach ( $xp->query( '//input[@type="hidden"][not(starts-with(@name,"bspe_f["))]' ) as $input ) {
+		$hidden[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+	}
+	$GLOBALS['t_locale'] = 'en_US'; // admin-ajax.php is the same URL for both languages.
+	return [ $xp->query( '//*[@data-field="salary"]' )->item( 0 )->getAttribute( 'data-bt-salary-message' ), $hidden ];
+};
+$bar_salary = function ( string $amount, array $hidden ) use ( $good ): array {
+	$response = post_custom( Custom_Form::signature(), array_replace( $good, [ 'salary' => $amount ] ), $hidden );
+	return [ $response->status, $response->data['errors']['salary'] ?? '' ];
+};
+foreach ( [ 'en_US' => $salary_message, 'es_US' => $spanish_message, 'es' => $spanish_message, 'es_ES' => $spanish_message, 'est' => $salary_message ] as $locale => $want ) {
+	[ $page_message, $hidden ] = $render_bar( $locale );
+	$tag = ' (' . $locale . ')';
+	eq( $page_message, $want, 'BT bar form salary message on the page' . $tag );
+	$stored = count( $wpdb->rows );
+	foreach ( [ '999,99', '45,00', '1000,50', '1,0000', '1,000,00', '1.000,00', '45,', '999,99' . str_repeat( '0', 40 ), '600', '999.99999999999999', '-45000' ] as $amount ) {
+		eq( $bar_salary( $amount, $hidden ), [ 400, $want ], 'BT bar form refuses salary ' . substr( $amount, 0, 20 ) . $tag );
+	}
+	eq( count( $wpdb->rows ), $stored, 'BT bar form stores no refused salary' . $tag );
+	foreach ( [ '1000' => '1000', '1,000' => '1000', '$45,000' => '45000', ' 45,000 ' => '45000', '45,000 $' => '45000', '1,234,567.89' => '1234567.89' ] as $amount => $saved ) {
+		eq( $bar_salary( (string) $amount, $hidden ), [ 200, '' ], 'BT bar form accepts salary ' . $amount . $tag );
+		eq( array_column( Submissions::decode_fields( end( $wpdb->rows )['fields_json'] ), 'value', 'key' )['salary'], $saved, 'BT bar form stores salary ' . $amount . $tag );
+	}
+}
+$GLOBALS['t_locale'] = 'es_US';
+eq( $bar_salary( '600', [] ), [ 400, $spanish_message ], 'BT bar form cached without its language uses the request locale' );
+eq( $bar_salary( '600', [ 'bspe_form_lang' => [ 'es' ] ] ), [ 400, $spanish_message ], 'BT bar form ignores a malformed language' );
+$GLOBALS['t_locale'] = 'en_US';
+$GLOBALS['t_home_url'] = 'https://other.example';
+eq( $render_bar( 'es_US' ), [ '', [] ], 'other sites get no BT salary markup' );
+eq( $bar_salary( '999,99', [] ), [ 200, '' ], 'other sites keep their comma handling' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
 
 echo "\n$passes passed, $fails failed\n";
 exit( $fails ? 1 : 0 );

@@ -118,7 +118,9 @@ final class Form_Handler {
 		if ( $custom ) {
 			$config = Custom_Form::config();
 			$raw    = isset( $_POST[ Custom_Form::POST_KEY ] ) && is_array( $_POST[ Custom_Form::POST_KEY ] ) ? wp_unslash( $_POST[ Custom_Form::POST_KEY ] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Custom_Form::collect sanitizes per field type.
-			$parsed = Custom_Form::collect( $raw, $config );
+			// admin-ajax.php is the same URL in every language, so the form says which one it was shown in.
+			$lang   = isset( $_POST['bspe_form_lang'] ) && is_string( $_POST['bspe_form_lang'] ) ? sanitize_key( wp_unslash( $_POST['bspe_form_lang'] ) ) : '';
+			$parsed = Custom_Form::collect( $raw, $config, $lang );
 			$errors = $parsed['errors'];
 			$fields = $parsed['core'];
 			$rows   = $parsed['rows'];

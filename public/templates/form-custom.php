@@ -89,6 +89,9 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 	if ( 'half' === ( $field['width'] ?? 'full' ) ) {
 		$classes[] = 'is-half';
 	}
+	if ( Custom_Form::is_bt_salary( $field ) ) {
+		printf( '<input type="hidden" name="bspe_form_lang" value="%s" />', esc_attr( get_locale() ) );
+	}
 	?>
 	<div class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>"
 		data-field="<?php echo esc_attr( $key ); ?>"
@@ -96,7 +99,7 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 		<?php echo $required ? 'data-required="1"' : ''; ?>
 		<?php echo in_array( $cf_roles[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) ? 'data-kind="name"' : ''; ?>
 		<?php if ( 'number' === $type ) : ?>
-			<?php if ( Custom_Form::is_bt_salary( $field ) ) : ?>data-bt-salary-message="<?php echo esc_attr( __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' ) ); ?>"<?php endif; ?>
+			<?php if ( Custom_Form::is_bt_salary( $field ) ) : ?>data-bt-salary-message="<?php echo esc_attr( Custom_Form::bt_salary_message() ); ?>"<?php endif; ?>
 			data-min="<?php echo esc_attr( null === ( $field['min'] ?? null ) ? '' : (string) $field['min'] ); ?>"
 			data-max="<?php echo esc_attr( null === ( $field['max'] ?? null ) ? '' : (string) $field['max'] ); ?>"
 			data-step="<?php echo esc_attr( null === ( $field['step'] ?? null ) ? '' : (string) $field['step'] ); ?>"

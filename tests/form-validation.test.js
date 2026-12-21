@@ -58,6 +58,20 @@ test('BT salary threshold is scoped to rendered policy and preserves optionality
   assert.equal(validate('number', '600'), '');
 });
 
+test('BT bar form refuses a comma that is not a thousands separator, in the form language', () => {
+  for (const message of [
+    'Please enter your yearly salary before taxes (for example 45,000).',
+    'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).',
+  ]) {
+    const attrs = { ...required, 'data-bt-salary-message': message };
+    for (const value of ['999,99', '45,00', '1000,50', '1,0000', '1,000,00', '1.000,00', '45,', '999,99' + '0'.repeat(40), '600', '999.99999999999999', '-45000']) {
+      assert.equal(validate('number', value, attrs), message, value);
+    }
+    for (const value of ['1000', '1,000', '$45,000', ' 45,000 ', '45,000 $', '1,234,567.89']) assert.equal(validate('number', value, attrs), '', value);
+  }
+  assert.equal(validate('number', '999,99', required), '');
+});
+
 test('browser checks the number that will be stored, including step, after currency stripping and truncation', () => {
   const longZero = '$' + '0'.repeat(40) + '1';
   assert.match(validate('number', longZero, required), /above 0/);
