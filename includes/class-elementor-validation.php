@@ -30,10 +30,21 @@ final class Elementor_Validation {
 
 	public static function init(): void {
 		add_action( 'elementor_pro/forms/validation', [ self::class, 'validate' ], 20, 2 );
+		add_action( 'wp_enqueue_scripts', [ self::class, 'enqueue_bt_salary' ] );
 	}
 
 	public static function enabled(): bool {
 		return (bool) Settings::get( 'utilities.real_value_forms', true );
+	}
+
+	public static function enqueue_bt_salary(): void {
+		if ( self::enabled() && self::is_bt_site() ) {
+			wp_enqueue_script( 'bspe-bt-elementor-salary', BSPE_CONNECT_URL . 'public/assets/bt-elementor-salary.js', [], BSPE_CONNECT_VERSION, true );
+		}
+	}
+
+	private static function is_bt_site(): bool {
+		return in_array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), [ 'btattorneys.com', 'www.btattorneys.com' ], true );
 	}
 
 	/**
@@ -50,7 +61,9 @@ final class Elementor_Validation {
 			return;
 		}
 
-		$errors = self::problems( $fields, self::field_settings( $record ) );
+		$form_settings = $record->get( 'form_settings' );
+		$form_name = is_array( $form_settings ) ? (string) ( $form_settings['form_name'] ?? '' ) : '';
+		$errors = self::problems( $fields, self::field_settings( $record ), $form_name );
 		foreach ( $errors as $id => $message ) {
 			$ajax_handler->add_error( $id, $message );
 		}
@@ -70,7 +83,7 @@ final class Elementor_Validation {
 	 * @param array<string,array<string,mixed>> $settings The form's field settings, keyed by custom_id.
 	 * @return array<string,string> field id => message
 	 */
-	public static function problems( array $fields, array $settings ): array {
+	public static function problems( array $fields, array $settings, string $form_name = '' ): array {
 		$errors = [];
 		foreach ( $fields as $id => $field ) {
 			if ( ! is_array( $field ) ) {
@@ -95,6 +108,17 @@ final class Elementor_Validation {
 					$problem = Real_Value::phone_problem( preg_replace( '/\D/', '', $value ) ?? '', 'intl' );
 					break;
 				case 'number':
+					if ( self::is_bt_site() && 'Connect with team form' === $form_name && 'salary' === $id ) {
+						$clean = preg_replace( '/[\s\x{FEFF}$,]/u', '', $value ) ?? '';
+						if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $clean ) ) {
+							$problem = __( 'Please enter a number.', 'bspe-connect' );
+						} elseif ( (float) $clean < 1000 ) {
+							$problem = __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
+						} else {
+							$problem = Real_Value::number_problem( $clean, self::number_setting( $settings[ $id ]['field_min'] ?? null ), self::number_setting( $settings[ $id ]['field_max'] ?? null ) );
+						}
+						break;
+					}
 					$min     = self::number_setting( $settings[ $id ]['field_min'] ?? null );
 					$max     = self::number_setting( $settings[ $id ]['field_max'] ?? null );
 					$problem = Real_Value::number_problem( preg_replace( '/[^0-9.\-]/', '', $value ) ?? '', $min, $max );

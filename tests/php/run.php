@@ -476,6 +476,27 @@ $GLOBALS['t_rec_errors'] = [];
 Elementor_Validation::validate( $rec, $ajx );
 eq( count( $GLOBALS['t_rec_errors'] ), 0, 'Elementor check off when the utility is switched off' );
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$bt_message = 'Please enter your yearly salary before taxes (for example 45,000).';
+$bt_fields = [ 'salary' => [ 'id' => 'salary', 'type' => 'number', 'value' => '' ] ];
+foreach ( [ '600', '999', '$999' ] as $amount ) {
+	$bt_fields['salary']['value'] = $amount;
+	eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ?? '', $bt_message, 'Elementor BT refuses ' . $amount );
+}
+foreach ( [ '', '1000', '1,000', '45000' ] as $amount ) {
+	$bt_fields['salary']['value'] = $amount;
+	eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'Elementor BT accepts ' . $amount );
+}
+$bt_fields['salary']['value'] = 'nonnumeric';
+check( isset( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ), 'Elementor BT refuses nonnumeric' );
+$bt_fields['salary']['value'] = '600';
+$GLOBALS['t_rec_errors'] = [];
+Elementor_Validation::validate( new class( $bt_fields ) { private $fields; public function __construct( $fields ) { $this->fields = $fields; } public function get( $key ) { return 'fields' === $key ? $this->fields : [ 'form_name' => 'Connect with team form', 'form_fields' => [] ]; } }, $ajx );
+eq( $GLOBALS['t_rec_errors']['salary'] ?? '', $bt_message, 'Elementor hook enforces BT salary rule' );
+eq( Elementor_Validation::problems( $bt_fields, [], 'Other form' ), [], 'other Elementor form unaffected' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'other Elementor site unaffected' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.test';
 
 /* ---------- updater (2026-12-16: Fleet update refused "could not determine release version") */
 $upd = new ReflectionClass( \BSPE\Connect\Updater::class );
