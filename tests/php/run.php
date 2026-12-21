@@ -533,7 +533,7 @@ $GLOBALS['t_home_url'] = 'https://btattorneys.com';
 /* ---------- regressions for BT salary */
 $GLOBALS['t_home_url'] = 'https://btattorneys.com';
 $spanish_form = 'Formulario de conexión con el equipo';
-$spanish_message = 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).';
+$spanish_message = 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).';
 foreach ( [ '999.6', '999.99999999999999', '000999.99999999999999', '-1000' ] as $amount ) {
     eq( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ?? '', $salary_message, 'custom exact salary ' . $amount );
     $bt_fields['salary']['value'] = $amount;
@@ -558,6 +558,45 @@ $bt_fields['salary']['value'] = '600';
 eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form, false ), [], 'disabled utility leaves other sites alone' );
 $GLOBALS['t_home_url'] = 'https://btattorneys.com';
 check( isset( Custom_Form::collect( [ 'salary' => '' ], $cfg )['errors']['salary'] ), 'BT required salary still required' );
+
+/* ---------- BT salary through Elementor Pro's own coercion (4.3.2 and 4.4.2) */
+// [ error under the salary field or '', value the later actions receive ]
+$submit_salary = function ( array $sent, string $form, bool $required = true, string $id = 'salary' ) use ( $ajx ): array {
+	$GLOBALS['t_rec_errors'] = [];
+	$record = new Test_Form_Record( $sent, $form, $required, $id );
+	Elementor_Validation::validate( $record, $ajx );
+	return [ $GLOBALS['t_rec_errors'][ $id ] ?? '', $record->get( 'fields' )[ $id ]['value'] ];
+};
+$whitespace = [ '', ' ', "\t\n", "\u{00A0}", "\u{0085}", "\u{180E}", "\u{3000}", "\u{FEFF}" ];
+foreach ( [ true, false ] as $utility ) {
+	$GLOBALS['t_options']['bspe_connect_settings']['utilities']['real_value_forms'] = $utility;
+	foreach ( [ 'Connect with team form' => $salary_message, $spanish_form => $spanish_message ] as $form => $want ) {
+		$tag = ' (' . ( $form === $spanish_form ? 'es' : 'en' ) . ', utility ' . ( $utility ? 'on' : 'off' ) . ')';
+		foreach ( [ '999.99999999999999', '999.' . str_repeat( '9', 400 ), '0', '999', '$999', '-45000', '-0.5', '999,99', '1000,50', str_repeat( '0', 400 ) . '999' ] as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], $want, 'BT raw salary refused: ' . substr( $raw, 0, 24 ) . $tag );
+		}
+		foreach ( [ '45000abc', '1e5', '$', '٤٥٠٠٠', "45000\xFF", [ '45000' ], [ '999.99999999999999' ], [ '1000', '1' ] ] as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], 'Please enter a number.', 'BT raw salary is not a number: ' . json_encode( $raw, JSON_INVALID_UTF8_SUBSTITUTE ) . $tag );
+		}
+		foreach ( [ '1000' => 1000, '1000.00' => 1000, '1,000' => 1000, ' 45,000 ' => 45000, '$45,000' => 45000, "\u{00A0}45000" => 45000, '1,234,567.89' => 1234567, str_repeat( '9', 40 ) => PHP_INT_MAX ] as $raw => $amount ) {
+			eq( $submit_salary( [ 'salary' => (string) $raw ], $form ), [ '', $amount ], 'BT accepted salary reaches the actions whole: ' . $raw . $tag );
+		}
+		foreach ( $whitespace as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], $want, 'BT required blank salary refused: ' . json_encode( $raw ) . $tag );
+			eq( $submit_salary( [ 'salary' => $raw ], $form, false ), [ '', '' ], 'BT optional blank salary accepted: ' . json_encode( $raw ) . $tag );
+		}
+		eq( $submit_salary( [], $form )[0], $want, 'BT required salary not submitted refused' . $tag );
+		eq( $submit_salary( [], $form, false ), [ '', '' ], 'BT optional salary not submitted accepted' . $tag );
+		$no_raw = [ 'salary' => [ 'id' => 'salary', 'type' => 'number', 'value' => 999 ] ];
+		eq( Elementor_Validation::problems( $no_raw, [], $form, $utility )['salary'] ?? '', $want, 'BT salary without raw_value judged on value' . $tag );
+	}
+	eq( $submit_salary( [ 'salary' => '1,000' ], 'Other form' ), [ '', 1 ], 'other Elementor form keeps Elementor value' );
+	eq( $submit_salary( [ 'bonus' => '1,000' ], 'Connect with team form', true, 'bonus' ), [ '', 1 ], 'other field on the BT form keeps Elementor value' );
+	$GLOBALS['t_home_url'] = 'https://other.example';
+	eq( $submit_salary( [ 'salary' => '1,000' ], 'Connect with team form' ), [ '', 1 ], 'other site keeps Elementor value' );
+	$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+}
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
 
 /* ---------- template renders */

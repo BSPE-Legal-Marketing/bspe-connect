@@ -101,3 +101,30 @@ class WP_REST_Request {
 	public function get_param( $k ) { return $this->params[ $k ] ?? null; }
 }
 
+/**
+ * Elementor Pro's Form_Record for a form with one number field. set_fields(),
+ * Number::sanitize_field() and update_field() are the same in 4.3.2 and 4.4.2:
+ * the submitted value stays in raw_value, its intval() goes to value.
+ */
+class Test_Form_Record {
+	private $fields = [];
+	private $form_settings;
+	public function __construct( array $sent_data, string $form_name, bool $required, string $id = 'salary' ) {
+		$this->form_settings = [ 'form_name' => $form_name, 'form_fields' => [ [ 'custom_id' => $id, 'field_type' => 'number', 'field_label' => 'Annual Salary', 'required' => $required ? 'true' : '' ] ] ];
+		foreach ( $this->form_settings['form_fields'] as $form_field ) {
+			$field = [ 'id' => $form_field['custom_id'], 'type' => $form_field['field_type'], 'title' => $form_field['field_label'], 'value' => '', 'raw_value' => '', 'required' => ! empty( $form_field['required'] ) ];
+			if ( isset( $sent_data[ $field['id'] ] ) ) {
+				$field['raw_value'] = $sent_data[ $field['id'] ];
+				$value              = is_array( $field['raw_value'] ) ? implode( ', ', $field['raw_value'] ) : $field['raw_value'];
+				$field['value']     = intval( $value );
+			}
+			$this->fields[ $field['id'] ] = $field;
+		}
+	}
+	public function get( $property ) { return $this->{$property} ?? null; }
+	public function update_field( $field_id, $property, $value ) {
+		if ( isset( $this->fields[ $field_id ][ $property ] ) ) {
+			$this->fields[ $field_id ][ $property ] = $value;
+		}
+	}
+}

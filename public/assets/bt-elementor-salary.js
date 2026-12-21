@@ -16,12 +16,15 @@
 		var raw = input.value.replace(/^[\s\u0085\u180e]+|[\s\u0085\u180e]+$/g, '');
 		var value = clean(raw);
 		var error = '';
-		if (raw !== '') {
-			if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) { error = 'Please enter a number.'; }
-			else if (value.charAt(0) === '-' || value.split('.')[0].replace(/^0+/, '').length < 4) {
-				error = input.form.getAttribute && input.form.getAttribute('name') === 'Formulario de conexión con el equipo'
-					? 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).' : message;
-			}
+		var salaryMessage = input.form.getAttribute && input.form.getAttribute('name') === 'Formulario de conexión con el equipo'
+			? 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).' : message;
+		if (raw === '') {
+			// As a text input, a lone space would satisfy the browser's own required check.
+			if (input.required) { error = salaryMessage; }
+		} else if (!/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(value)) { error = 'Please enter a number.'; }
+		// A comma not followed by three digits is a decimal comma: 999,99 is not 99999.
+		else if (value.charAt(0) === '-' || value.split('.')[0].replace(/^0+/, '').length < 4 || /,(?!\d{3}(?!\d))/.test(raw.replace(/[\s\u0085\u180e$]/g, ''))) {
+			error = salaryMessage;
 		}
 		input.setCustomValidity(error);
 		if (normalize && !error && raw !== '') { input.value = value; }

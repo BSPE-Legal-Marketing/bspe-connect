@@ -30,7 +30,7 @@ test('Spanish form and exact threshold', () => {
   const form = { matches: selector => selector.includes('name="' + name + '"'), getAttribute: () => name };
   const input = { form, type: 'text', value: '', error: '', matches: () => true, setAttribute() {}, setCustomValidity(v) { this.error = v; }, reportValidity() {} };
   const run = value => { input.value = value; listeners.input({target: input}); return input.error; };
-  const message = 'Por favor, introduzca su salario anual antes de impuestos (por ejemplo, 45,000).';
+  const message = 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).';
   for (const value of ['600', '999.6', '999.99999999999999', '000999.99999999999999']) assert.equal(run(value), message, value);
   for (const value of ['1000', '0001000.0', '', '\u00a0', '\u0085', '\u180e', '\ufeff']) assert.equal(run(value), '', value);
 });
@@ -44,3 +44,45 @@ test('English form compares exact decimal values', () => {
   listeners.input({target: input});
   assert.equal(input.error, 'Please enter your yearly salary before taxes (for example 45,000).');
 });
+
+for (const [name, message] of [
+  ['Connect with team form', 'Please enter your yearly salary before taxes (for example 45,000).'],
+  ['Formulario de conexión con el equipo', 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).'],
+]) {
+  const page = required => {
+    const listeners = {};
+    const document = { querySelectorAll: () => [], addEventListener: (type, cb) => { listeners[type] = cb; } };
+    vm.runInNewContext(source, { document });
+    const input = { type: 'number', required, value: '', error: '', matches: () => true, setAttribute() {}, setCustomValidity(v) { this.error = v; }, reportValidity() {} };
+    const form = { matches: selector => selector.includes('name="' + name + '"'), getAttribute: () => name, querySelector: () => input };
+    input.form = form;
+    return (value, type = 'submit') => {
+      let blocked = false;
+      input.value = value;
+      listeners[type]({ target: type === 'submit' ? form : input, preventDefault() { blocked = true; }, stopImmediatePropagation() {} });
+      return { error: input.error, blocked };
+    };
+  };
+  const blanks = ['', ' ', '\t', '\u00a0', '\u0085', '\u180e', '\u3000', '\ufeff', ' \u00a0 '];
+
+  test('required salary refuses blank and whitespace-only: ' + name, () => {
+    const run = page(true);
+    for (const value of blanks) {
+      assert.equal(run(value, 'input').error, message, JSON.stringify(value));
+      assert.deepEqual(run(value), { error: message, blocked: true }, JSON.stringify(value));
+    }
+    assert.deepEqual(run('45,000'), { error: '', blocked: false });
+  });
+
+  test('optional salary accepts blank and whitespace-only: ' + name, () => {
+    const run = page(false);
+    for (const value of blanks) assert.deepEqual(run(value), { error: '', blocked: false }, JSON.stringify(value));
+    assert.deepEqual(run('600'), { error: message, blocked: true });
+  });
+
+  test('decimal comma is not read as thousands: ' + name, () => {
+    const run = page(true);
+    for (const value of ['999,99', '1000,50']) assert.deepEqual(run(value), { error: message, blocked: true }, value);
+    assert.deepEqual(run('1,234,567.89'), { error: '', blocked: false });
+  });
+}
