@@ -49,6 +49,15 @@ test('required salary with no minimum refuses blank, zero and $0.00; only explic
   assert.equal(validate('number', '$65,000', required), '');
 });
 
+test('BT salary threshold is scoped to rendered policy and preserves optionality', () => {
+  const message = 'Please enter your yearly salary before taxes (for example 45,000).';
+  const attrs = { 'data-bt-salary-message': message };
+  for (const value of ['600', '999', '$999']) assert.equal(validate('number', value, attrs), message);
+  for (const value of ['1000', '1,000', '45000', '']) assert.equal(validate('number', value, attrs), '');
+  assert.match(validate('number', 'nonnumeric', attrs), /number/);
+  assert.equal(validate('number', '600'), '');
+});
+
 test('browser checks the number that will be stored, including step, after currency stripping and truncation', () => {
   const longZero = '$' + '0'.repeat(40) + '1';
   assert.match(validate('number', longZero, required), /above 0/);

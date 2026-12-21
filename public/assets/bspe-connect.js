@@ -913,6 +913,8 @@
 			return i18n.number || 'Please enter a number.';
 		}
 		var num = Number(value);
+		var btSalaryMessage = wrap.getAttribute('data-bt-salary-message');
+		if (btSalaryMessage && num < 1000) { return btSalaryMessage; }
 		var min = wrap.getAttribute('data-min');
 		var max = wrap.getAttribute('data-max');
 		var hasMin = min !== null && min !== '';

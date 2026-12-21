@@ -492,6 +492,23 @@ $res = \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://api.githu
 check( is_wp_error( $res ) && false !== strpos( $res->get_error_message(), 'source zip' ), 'source-zip offer refused with a message that says what to do' );
 eq( \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://example.com/other.zip', null, [ 'plugin' => 'akismet/akismet.php' ] ), false, 'other plugins untouched' );
 
+/* ---------- BT Law salary policy */
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$salary_message = 'Please enter your yearly salary before taxes (for example 45,000).';
+foreach ( [ '600', '999', '$999' ] as $amount ) {
+	eq( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ?? '', $salary_message, 'BT rejects salary ' . $amount );
+}
+foreach ( [ '1000', '1,000', '45000' ] as $amount ) {
+	check( ! isset( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ), 'BT accepts salary ' . $amount );
+}
+check( isset( Custom_Form::collect( [ 'salary' => 'nonnumeric' ], $cfg )['errors']['salary'] ), 'BT rejects nonnumeric salary' );
+$optional_cfg = $cfg;
+$optional_cfg['steps'][2]['fields'][0]['required'] = false;
+check( ! isset( Custom_Form::collect( [ 'salary' => '' ], $optional_cfg )['errors']['salary'] ), 'BT optional salary remains optional' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+check( ! isset( Custom_Form::collect( [ 'salary' => '600' ], $cfg )['errors']['salary'] ), 'other sites unaffected' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+
 /* ---------- template renders */
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';
 $GLOBALS['t_options']['bspe_connect_settings']['form']['custom'] = $cfg;
@@ -509,6 +526,7 @@ eq( $xp->query( '//*[@name="bspe_f[state]"]/option' )->length, 51, 'state select
 eq( $xp->query( '//input[@name="bspe_f[phone]"][@data-bspe-phone-mask]' )->length, 1, 'phone mask on tel' );
 eq( $xp->query( '//input[@name="bspe_f[fname]"]' )->item( 0 )->getAttribute( 'autocomplete' ), 'given-name', 'first name autocomplete' );
 eq( $xp->query( '//*[@name="bspe_f[salary]"]' )->item( 0 )->getAttribute( 'maxlength' ), (string) Custom_Form::NUMBER_MAX_LENGTH, 'number input uses the server length limit' );
+eq( $xp->query( '//*[@data-field="salary"]' )->item( 0 )->getAttribute( 'data-bt-salary-message' ), $salary_message, 'BT salary policy rendered for browser' );
 eq( $xp->query( '//button[@data-bspe-submit][@hidden]' )->length, 1, 'submit hidden until last step' );
 eq( $xp->query( '//*[@data-bspe-progress-label]' )->item( 0 )->textContent, 'Step 1 of 3', 'progress label' );
 eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation textarea' );

@@ -96,6 +96,7 @@ $cf_render_field = static function ( array $field ) use ( $cf_autocomplete, $cf_
 		<?php echo $required ? 'data-required="1"' : ''; ?>
 		<?php echo in_array( $cf_roles[ $key ] ?? '', [ 'first_name', 'last_name', 'full_name' ], true ) ? 'data-kind="name"' : ''; ?>
 		<?php if ( 'number' === $type ) : ?>
+			<?php if ( Custom_Form::is_bt_salary( $field ) ) : ?>data-bt-salary-message="<?php echo esc_attr( __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' ) ); ?>"<?php endif; ?>
 			data-min="<?php echo esc_attr( null === ( $field['min'] ?? null ) ? '' : (string) $field['min'] ); ?>"
 			data-max="<?php echo esc_attr( null === ( $field['max'] ?? null ) ? '' : (string) $field['max'] ); ?>"
 			data-step="<?php echo esc_attr( null === ( $field['step'] ?? null ) ? '' : (string) $field['step'] ); ?>"

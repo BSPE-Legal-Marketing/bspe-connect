@@ -51,7 +51,7 @@ function get_site_transient( $k ) { return $GLOBALS['t_site_transients'][ $k ] ?
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['t_post_meta'][ $id ][ $key ] ?? ''; }
 function current_time( $t ) { return 'c' === $t ? '2026-11-25T12:00:00-05:00' : '2026-11-25 12:00:00'; }
 function get_bloginfo( $k ) { return 'BT Law Group'; }
-function home_url( $p = '' ) { return 'https://btattorneys.test' . $p; }
+function home_url( $p = '' ) { return ( $GLOBALS['t_home_url'] ?? 'https://btattorneys.test' ) . $p; }
 function admin_url( $p = '' ) { return 'https://btattorneys.test/wp-admin/' . $p; }
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function wp_http_validate_url( $u ) { return (bool) preg_match( '#^https://#', (string) $u ); }

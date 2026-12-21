@@ -705,6 +705,13 @@ final class Custom_Form {
 		];
 	}
 
+	/** BT Law's annual salary rule applies only to its own custom form. */
+	public static function is_bt_salary( array $field ): bool {
+		$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		return in_array( $host, [ 'btattorneys.com', 'www.btattorneys.com' ], true )
+			&& 'number' === ( $field['type'] ?? '' ) && 'salary' === ( $field['key'] ?? '' );
+	}
+
 	/** Validate a nonempty, final custom-form number. */
 	private static function number_problem( string $value, array $field ): string {
 		if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $value ) ) {
@@ -714,6 +721,9 @@ final class Custom_Form {
 		$min   = $field['min'] ?? null;
 		$max   = $field['max'] ?? null;
 		$num   = (float) $value;
+		if ( self::is_bt_salary( $field ) && $num < 1000 ) {
+			return __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
+		}
 		$error = Real_Value::number_problem( $value, $min, $max );
 		if ( '' !== $error ) {
 			return $error;
