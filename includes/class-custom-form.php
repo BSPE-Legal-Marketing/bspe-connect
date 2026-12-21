@@ -573,9 +573,10 @@ final class Custom_Form {
 	 *
 	 * @param mixed               $raw    $_POST[POST_KEY], already unslashed.
 	 * @param array<string,mixed> $config Normalized custom config.
+	 * @param string              $lang   Language the form was shown in; '' = the request's locale.
 	 * @return array{values:array<string,string>, errors:array<string,string>, rows:array<int,array{key:string,label:string,value:string,type:string}>, core:array<string,string>}
 	 */
-	public static function collect( $raw, array $config ): array {
+	public static function collect( $raw, array $config, string $lang = '' ): array {
 		$raw    = is_array( $raw ) ? $raw : [];
 		$values = [];
 		$errors = [];
@@ -623,7 +624,7 @@ final class Custom_Form {
 					if ( ( null !== $input && ! is_scalar( $input ) ) || ( '' !== $raw_number && '' === $value ) ) {
 						$error = __( 'Please enter a number.', 'bspe-connect' );
 					} elseif ( '' !== $value ) {
-						$error = self::number_problem( $value, $field );
+						$error = self::number_problem( $value, $field, $raw_number, $lang );
 					}
 					break;
 
@@ -705,8 +706,30 @@ final class Custom_Form {
 		];
 	}
 
-	/** Validate a nonempty, final custom-form number. */
-	private static function number_problem( string $value, array $field ): string {
+	/** BT Law's annual salary rule applies only to its own custom form. */
+	public static function is_bt_salary( array $field ): bool {
+		$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		return in_array( $host, [ 'btattorneys.com', 'www.btattorneys.com' ], true )
+			&& 'number' === ( $field['type'] ?? '' ) && 'salary' === ( $field['key'] ?? '' );
+	}
+
+	/**
+	 * BT Law's salary message in the form's language.
+	 *
+	 * @param string $lang Locale or language code; '' = the current locale.
+	 */
+	public static function bt_salary_message( string $lang = '' ): string {
+		return preg_match( '/^es(?![a-z])/i', '' !== $lang ? $lang : get_locale() )
+			? __( 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).', 'bspe-connect' )
+			: __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
+	}
+
+	/**
+	 * Validate a nonempty, final custom-form number.
+	 *
+	 * @param string $typed The answer before currency formatting was removed.
+	 */
+	private static function number_problem( string $value, array $field, string $typed, string $lang ): string {
 		if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $value ) ) {
 			return __( 'Please enter a number.', 'bspe-connect' );
 		}
@@ -714,6 +737,10 @@ final class Custom_Form {
 		$min   = $field['min'] ?? null;
 		$max   = $field['max'] ?? null;
 		$num   = (float) $value;
+		// A comma not followed by three digits is a decimal comma: 999,99 is not 99999.
+		if ( self::is_bt_salary( $field ) && ( Real_Value::below_one_thousand( $value ) || preg_match( '/,(?![0-9]{3}(?![0-9]))/', preg_replace( '/[\s\x{FEFF}]/u', '', $typed ) ?? '' ) ) ) {
+			return self::bt_salary_message( $lang );
+		}
 		$error = Real_Value::number_problem( $value, $min, $max );
 		if ( '' !== $error ) {
 			return $error;

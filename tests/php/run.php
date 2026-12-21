@@ -296,11 +296,11 @@ $wpdb = new class {
 	public function insert( $table, $row, $formats ) { $this->rows[] = $row; return 1; }
 	public function update( ...$args ) { return 1; }
 };
-function post_custom( string $signature, array $answers ): Test_Json_Response {
+function post_custom( string $signature, array $answers, array $extra = [] ): Test_Json_Response {
 	$original_post = $_POST;
 	$remote_addr = $_SERVER['REMOTE_ADDR'] ?? null;
 	unset( $_SERVER['REMOTE_ADDR'] );
-	$_POST = [ 'bspe_connect_nonce' => 'nonce', 'bspe_form_sig' => $signature, Custom_Form::POST_KEY => $answers ];
+	$_POST = [ 'bspe_connect_nonce' => 'nonce', 'bspe_form_sig' => $signature, Custom_Form::POST_KEY => $answers ] + $extra;
 	try {
 		Form_Handler::handle();
 	} catch ( Test_Json_Response $response ) {
@@ -476,6 +476,27 @@ $GLOBALS['t_rec_errors'] = [];
 Elementor_Validation::validate( $rec, $ajx );
 eq( count( $GLOBALS['t_rec_errors'] ), 0, 'Elementor check off when the utility is switched off' );
 $GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$bt_message = 'Please enter your yearly salary before taxes (for example 45,000).';
+$bt_fields = [ 'salary' => [ 'id' => 'salary', 'type' => 'number', 'value' => '' ] ];
+foreach ( [ '600', '999', '$999' ] as $amount ) {
+	$bt_fields['salary']['value'] = $amount;
+	eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ?? '', $bt_message, 'Elementor BT refuses ' . $amount );
+}
+foreach ( [ '', '1000', '1,000', '45000' ] as $amount ) {
+	$bt_fields['salary']['value'] = $amount;
+	eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'Elementor BT accepts ' . $amount );
+}
+$bt_fields['salary']['value'] = 'nonnumeric';
+check( isset( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ), 'Elementor BT refuses nonnumeric' );
+$bt_fields['salary']['value'] = '600';
+$GLOBALS['t_rec_errors'] = [];
+Elementor_Validation::validate( new class( $bt_fields ) { private $fields; public function __construct( $fields ) { $this->fields = $fields; } public function get( $key ) { return 'fields' === $key ? $this->fields : [ 'form_name' => 'Connect with team form', 'form_fields' => [] ]; } }, $ajx );
+eq( $GLOBALS['t_rec_errors']['salary'] ?? '', $bt_message, 'Elementor hook enforces BT salary rule' );
+eq( Elementor_Validation::problems( $bt_fields, [], 'Other form' ), [], 'other Elementor form unaffected' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'other Elementor site unaffected' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.test';
 
 /* ---------- updater (2026-12-16: Fleet update refused "could not determine release version") */
 $upd = new ReflectionClass( \BSPE\Connect\Updater::class );
@@ -491,6 +512,92 @@ eq( $upd->getMethod( 'offered_version' )->invoke( null ), '3.10.1', 'offered ver
 $res = \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://api.github.com/repos/BSPE-Legal-Marketing/bspe-connect/zipball/v3.9.2', null, [ 'plugin' => 'bspe-connect-main/bspe-connect.php' ] );
 check( is_wp_error( $res ) && false !== strpos( $res->get_error_message(), 'source zip' ), 'source-zip offer refused with a message that says what to do' );
 eq( \BSPE\Connect\Updater::verify_and_download_zip( false, 'https://example.com/other.zip', null, [ 'plugin' => 'akismet/akismet.php' ] ), false, 'other plugins untouched' );
+
+/* ---------- BT Law salary policy */
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$salary_message = 'Please enter your yearly salary before taxes (for example 45,000).';
+foreach ( [ '600', '999', '$999' ] as $amount ) {
+	eq( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ?? '', $salary_message, 'BT rejects salary ' . $amount );
+}
+foreach ( [ '1000', '1,000', '45000' ] as $amount ) {
+	check( ! isset( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ), 'BT accepts salary ' . $amount );
+}
+check( isset( Custom_Form::collect( [ 'salary' => 'nonnumeric' ], $cfg )['errors']['salary'] ), 'BT rejects nonnumeric salary' );
+$optional_cfg = $cfg;
+$optional_cfg['steps'][2]['fields'][0]['required'] = false;
+check( ! isset( Custom_Form::collect( [ 'salary' => '' ], $optional_cfg )['errors']['salary'] ), 'BT optional salary remains optional' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+check( ! isset( Custom_Form::collect( [ 'salary' => '600' ], $cfg )['errors']['salary'] ), 'other sites unaffected' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+
+/* ---------- regressions for BT salary */
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+$spanish_form = 'Formulario de conexión con el equipo';
+$spanish_message = 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).';
+foreach ( [ '999.6', '999.99999999999999', '000999.99999999999999', '-1000' ] as $amount ) {
+    eq( Custom_Form::collect( [ 'salary' => $amount ], $cfg )['errors']['salary'] ?? '', $salary_message, 'custom exact salary ' . $amount );
+    $bt_fields['salary']['value'] = $amount;
+    eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' )['salary'] ?? '', $salary_message, 'Elementor exact salary ' . $amount );
+    eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form )['salary'] ?? '', $spanish_message, 'Spanish Elementor exact salary ' . $amount );
+}
+foreach ( [ '1000', '0001000.000', '1000.00000000000001', '10000', '', "\u{00A0}", "\u{0085}", "\u{180E}", "\u{FEFF}" ] as $amount ) {
+    $bt_fields['salary']['value'] = $amount;
+    eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form ), [], 'Spanish Elementor accepts ' . $amount );
+    eq( Elementor_Validation::problems( $bt_fields, [], 'Connect with team form' ), [], 'English Elementor accepts ' . $amount );
+}
+$bt_fields['salary']['value'] = '600';
+$GLOBALS['t_options']['bspe_connect_settings']['utilities']['real_value_forms'] = false;
+$GLOBALS['t_rec_errors'] = [];
+Elementor_Validation::validate( new class( $bt_fields, $spanish_form ) { private $fields; private $name; public function __construct( $fields, $name ) { $this->fields = $fields; $this->name = $name; } public function get( $key ) { return 'fields' === $key ? $this->fields : [ 'form_name' => $this->name, 'form_fields' => [] ]; } }, $ajx );
+eq( $GLOBALS['t_rec_errors']['salary'] ?? '', $spanish_message, 'BT salary enforced when utility disabled' );
+eq( Elementor_Validation::problems( $bt_fields, [], 'Other form', false ), [], 'disabled utility leaves other BT forms alone' );
+$bt_fields['salary']['value'] = '';
+eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form, false ), [], 'disabled utility leaves blank to Elementor required check' );
+$GLOBALS['t_home_url'] = 'https://other.example';
+$bt_fields['salary']['value'] = '600';
+eq( Elementor_Validation::problems( $bt_fields, [], $spanish_form, false ), [], 'disabled utility leaves other sites alone' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+check( isset( Custom_Form::collect( [ 'salary' => '' ], $cfg )['errors']['salary'] ), 'BT required salary still required' );
+
+/* ---------- BT salary through Elementor Pro's own coercion (4.3.2 and 4.4.2) */
+// [ error under the salary field or '', value the later actions receive ]
+$submit_salary = function ( array $sent, string $form, bool $required = true, string $id = 'salary' ) use ( $ajx ): array {
+	$GLOBALS['t_rec_errors'] = [];
+	$record = new Test_Form_Record( $sent, $form, $required, $id );
+	Elementor_Validation::validate( $record, $ajx );
+	return [ $GLOBALS['t_rec_errors'][ $id ] ?? '', $record->get( 'fields' )[ $id ]['value'] ];
+};
+$whitespace = [ '', ' ', "\t\n", "\u{00A0}", "\u{0085}", "\u{180E}", "\u{3000}", "\u{FEFF}" ];
+foreach ( [ true, false ] as $utility ) {
+	$GLOBALS['t_options']['bspe_connect_settings']['utilities']['real_value_forms'] = $utility;
+	foreach ( [ 'Connect with team form' => $salary_message, $spanish_form => $spanish_message ] as $form => $want ) {
+		$tag = ' (' . ( $form === $spanish_form ? 'es' : 'en' ) . ', utility ' . ( $utility ? 'on' : 'off' ) . ')';
+		foreach ( [ '999.99999999999999', '999.' . str_repeat( '9', 400 ), '0', '999', '$999', '-45000', '-0.5', '999,99', '1000,50', str_repeat( '0', 400 ) . '999' ] as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], $want, 'BT raw salary refused: ' . substr( $raw, 0, 24 ) . $tag );
+		}
+		foreach ( [ '45000abc', '1e5', '$', '٤٥٠٠٠', "45000\xFF", [ '45000' ], [ '999.99999999999999' ], [ '1000', '1' ] ] as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], 'Please enter a number.', 'BT raw salary is not a number: ' . json_encode( $raw, JSON_INVALID_UTF8_SUBSTITUTE ) . $tag );
+		}
+		foreach ( [ '1000' => 1000, '1000.00' => 1000, '1,000' => 1000, ' 45,000 ' => 45000, '$45,000' => 45000, "\u{00A0}45000" => 45000, '1,234,567.89' => 1234567, str_repeat( '9', 40 ) => PHP_INT_MAX, str_repeat( '9', 400 ) => PHP_INT_MAX ] as $raw => $amount ) {
+			eq( $submit_salary( [ 'salary' => (string) $raw ], $form ), [ '', $amount ], 'BT accepted salary reaches the actions whole: ' . substr( (string) $raw, 0, 45 ) . $tag );
+		}
+		foreach ( $whitespace as $raw ) {
+			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], $want, 'BT required blank salary refused: ' . json_encode( $raw ) . $tag );
+			eq( $submit_salary( [ 'salary' => $raw ], $form, false ), [ '', '' ], 'BT optional blank salary accepted: ' . json_encode( $raw ) . $tag );
+		}
+		eq( $submit_salary( [], $form )[0], $want, 'BT required salary not submitted refused' . $tag );
+		eq( $submit_salary( [], $form, false ), [ '', '' ], 'BT optional salary not submitted accepted' . $tag );
+		$no_raw = [ 'salary' => [ 'id' => 'salary', 'type' => 'number', 'value' => 999 ] ];
+		eq( Elementor_Validation::problems( $no_raw, [], $form, $utility )['salary'] ?? '', $want, 'BT salary without raw_value judged on value' . $tag );
+	}
+	eq( $submit_salary( [ 'salary' => '1,000' ], 'Other form' ), [ '', 1 ], 'other Elementor form keeps Elementor value' );
+	eq( $submit_salary( [ 'bonus' => '1,000' ], 'Connect with team form', true, 'bonus' ), [ '', 1 ], 'other field on the BT form keeps Elementor value' );
+	$GLOBALS['t_home_url'] = 'https://other.example';
+	eq( $submit_salary( [ 'salary' => '1,000' ], 'Connect with team form' ), [ '', 1 ], 'other site keeps Elementor value' );
+	$GLOBALS['t_home_url'] = 'https://btattorneys.com';
+}
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
+$GLOBALS['t_options']['bspe_connect_settings'] = Settings::defaults();
 
 /* ---------- template renders */
 $GLOBALS['t_options']['bspe_connect_settings']['form']['mode'] = 'custom';
@@ -509,6 +616,7 @@ eq( $xp->query( '//*[@name="bspe_f[state]"]/option' )->length, 51, 'state select
 eq( $xp->query( '//input[@name="bspe_f[phone]"][@data-bspe-phone-mask]' )->length, 1, 'phone mask on tel' );
 eq( $xp->query( '//input[@name="bspe_f[fname]"]' )->item( 0 )->getAttribute( 'autocomplete' ), 'given-name', 'first name autocomplete' );
 eq( $xp->query( '//*[@name="bspe_f[salary]"]' )->item( 0 )->getAttribute( 'maxlength' ), (string) Custom_Form::NUMBER_MAX_LENGTH, 'number input uses the server length limit' );
+eq( $xp->query( '//*[@data-field="salary"]' )->item( 0 )->getAttribute( 'data-bt-salary-message' ), $salary_message, 'BT salary policy rendered for browser' );
 eq( $xp->query( '//button[@data-bspe-submit][@hidden]' )->length, 1, 'submit hidden until last step' );
 eq( $xp->query( '//*[@data-bspe-progress-label]' )->item( 0 )->textContent, 'Step 1 of 3', 'progress label' );
 eq( $xp->query( '//textarea[@name="bspe_f[situation]"]' )->length, 1, 'situation textarea' );
@@ -525,6 +633,49 @@ eq( \BSPE_Lead_Source::$records, 0, 'connector switch off: lead not counted by u
 \BSPE_Lead_Source::$on = true;
 eq( Form_Handler::lead_source_line(), 'Likely source: Google - page https://firm.example/dwi/', 'connector switch on: line returned' );
 eq( \BSPE_Lead_Source::$records, 1, 'connector switch on: lead counted once' );
+
+/* ---------- BT salary on the BSPE Connect bar form: decimal commas and Spanish copy */
+$render_bar = function ( string $locale ) use ( $root ): array {
+	$GLOBALS['t_locale'] = $locale;
+	$turnstile_enabled = false; $turnstile_site_key = '';
+	ob_start();
+	require $root . '/public/templates/form-custom.php';
+	$dom = new DOMDocument();
+	$dom->loadHTML( '<?xml encoding="utf-8"?><div>' . ob_get_clean() . '</div>' );
+	$xp = new DOMXPath( $dom );
+	$hidden = [];
+	foreach ( $xp->query( '//input[@type="hidden"][not(starts-with(@name,"bspe_f["))]' ) as $input ) {
+		$hidden[ $input->getAttribute( 'name' ) ] = $input->getAttribute( 'value' );
+	}
+	$GLOBALS['t_locale'] = 'en_US'; // admin-ajax.php is the same URL for both languages.
+	return [ $xp->query( '//*[@data-field="salary"]' )->item( 0 )->getAttribute( 'data-bt-salary-message' ), $hidden ];
+};
+$bar_salary = function ( string $amount, array $hidden ) use ( $good ): array {
+	$response = post_custom( Custom_Form::signature(), array_replace( $good, [ 'salary' => $amount ] ), $hidden );
+	return [ $response->status, $response->data['errors']['salary'] ?? '' ];
+};
+foreach ( [ 'en_US' => $salary_message, 'es_US' => $spanish_message, 'es' => $spanish_message, 'es_ES' => $spanish_message, 'est' => $salary_message ] as $locale => $want ) {
+	[ $page_message, $hidden ] = $render_bar( $locale );
+	$tag = ' (' . $locale . ')';
+	eq( $page_message, $want, 'BT bar form salary message on the page' . $tag );
+	$stored = count( $wpdb->rows );
+	foreach ( [ '999,99', '45,00', '1000,50', '1,0000', '1,000,00', '1.000,00', '45,', '999,99' . str_repeat( '0', 40 ), '600', '999.99999999999999', '-45000' ] as $amount ) {
+		eq( $bar_salary( $amount, $hidden ), [ 400, $want ], 'BT bar form refuses salary ' . substr( $amount, 0, 20 ) . $tag );
+	}
+	eq( count( $wpdb->rows ), $stored, 'BT bar form stores no refused salary' . $tag );
+	foreach ( [ '1000' => '1000', '1,000' => '1000', '$45,000' => '45000', ' 45,000 ' => '45000', '45,000 $' => '45000', '1,234,567.89' => '1234567.89' ] as $amount => $saved ) {
+		eq( $bar_salary( (string) $amount, $hidden ), [ 200, '' ], 'BT bar form accepts salary ' . $amount . $tag );
+		eq( array_column( Submissions::decode_fields( end( $wpdb->rows )['fields_json'] ), 'value', 'key' )['salary'], $saved, 'BT bar form stores salary ' . $amount . $tag );
+	}
+}
+$GLOBALS['t_locale'] = 'es_US';
+eq( $bar_salary( '600', [] ), [ 400, $spanish_message ], 'BT bar form cached without its language uses the request locale' );
+eq( $bar_salary( '600', [ 'bspe_form_lang' => [ 'es' ] ] ), [ 400, $spanish_message ], 'BT bar form ignores a malformed language' );
+$GLOBALS['t_locale'] = 'en_US';
+$GLOBALS['t_home_url'] = 'https://other.example';
+eq( $render_bar( 'es_US' ), [ '', [] ], 'other sites get no BT salary markup' );
+eq( $bar_salary( '999,99', [] ), [ 200, '' ], 'other sites keep their comma handling' );
+$GLOBALS['t_home_url'] = 'https://btattorneys.com';
 
 echo "\n$passes passed, $fails failed\n";
 exit( $fails ? 1 : 0 );

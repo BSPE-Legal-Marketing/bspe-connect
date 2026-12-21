@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.10.4
+Stable tag: 3.10.5
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -48,7 +48,9 @@ Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
 
-= 3.10.4 = Lead emails can carry one "Likely source: <source> - page <landing URL>" line under "Submitted from", and the lead is counted by source. It appears only on sites where the BSPE Connector (0.62.0+) has lead source switched on, a switch only BSPE controls; everywhere else the email is unchanged. Nothing new is stored by this plugin.
+= 3.10.5 = Lead emails can carry one "Likely source: <source> - page <landing URL>" line under "Submitted from", and the lead is counted by source. It appears only on sites where the BSPE Connector (0.63.0+) has lead source switched on, a switch only BSPE controls; everywhere else the email is unchanged. Nothing new is stored by this plugin.
+
+= 3.10.4 = BT Law annual salary fields reject amounts below 1,000 in the browser and on the server.
 
 = 3.10.3 = One "real answers" rule everywhere. Custom forms again refuse text that is only zeros ("0", "000") or one repeated character ("aaa", "111"), names without a letter and messages without a letter, which 3.10.2 had started to accept; the standard form and Elementor forms now also refuse the placeholder words "x" and "n/a". Browser and server apply the same checks.
 
