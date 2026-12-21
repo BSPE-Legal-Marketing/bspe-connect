@@ -30,10 +30,21 @@ final class Elementor_Validation {
 
 	public static function init(): void {
 		add_action( 'elementor_pro/forms/validation', [ self::class, 'validate' ], 20, 2 );
+		add_action( 'wp_enqueue_scripts', [ self::class, 'enqueue_bt_salary' ] );
 	}
 
 	public static function enabled(): bool {
 		return (bool) Settings::get( 'utilities.real_value_forms', true );
+	}
+
+	public static function enqueue_bt_salary(): void {
+		if ( self::is_bt_site() ) {
+			wp_enqueue_script( 'bspe-bt-elementor-salary', BSPE_CONNECT_URL . 'public/assets/bt-elementor-salary.js', [], BSPE_CONNECT_VERSION, true );
+		}
+	}
+
+	private static function is_bt_site(): bool {
+		return in_array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), [ 'btattorneys.com', 'www.btattorneys.com' ], true );
 	}
 
 	/**
@@ -41,7 +52,7 @@ final class Elementor_Validation {
 	 * @param object $ajax_handler \ElementorPro\Modules\Forms\Classes\Ajax_Handler
 	 */
 	public static function validate( $record, $ajax_handler ): void {
-		if ( ! self::enabled() || ! is_object( $record ) || ! is_object( $ajax_handler ) || ! method_exists( $record, 'get' ) || ! method_exists( $ajax_handler, 'add_error' ) ) {
+		if ( ! is_object( $record ) || ! is_object( $ajax_handler ) || ! method_exists( $record, 'get' ) || ! method_exists( $ajax_handler, 'add_error' ) ) {
 			return;
 		}
 
@@ -50,9 +61,21 @@ final class Elementor_Validation {
 			return;
 		}
 
-		$errors = self::problems( $fields, self::field_settings( $record ) );
+		$form_settings = $record->get( 'form_settings' );
+		$form_name = is_array( $form_settings ) ? (string) ( $form_settings['form_name'] ?? '' ) : '';
+		$errors = self::problems( $fields, self::field_settings( $record ), $form_name, self::enabled() );
 		foreach ( $errors as $id => $message ) {
 			$ajax_handler->add_error( $id, $message );
+		}
+
+		// Elementor's intval() turns "1,000" into 1 and a blank into 0; give the actions the accepted answer.
+		// An accepted amount is never 0, but intval() gives 0 past 308 digits: use its usual cap.
+		foreach ( $fields as $id => $field ) {
+			if ( ! is_array( $field ) || isset( $errors['salary'] ) || ! self::is_bt_salary( (string) ( $field['id'] ?? $id ), (string) ( $field['type'] ?? '' ), $form_name ) || ! method_exists( $record, 'update_field' ) ) {
+				continue;
+			}
+			$text = self::salary_text( $field );
+			$record->update_field( $id, 'value', '' === $text ? '' : ( intval( str_replace( [ '$', ',' ], '', (string) $text ) ) ?: PHP_INT_MAX ) );
 		}
 
 		if ( ! empty( $errors ) ) {
@@ -70,7 +93,7 @@ final class Elementor_Validation {
 	 * @param array<string,array<string,mixed>> $settings The form's field settings, keyed by custom_id.
 	 * @return array<string,string> field id => message
 	 */
-	public static function problems( array $fields, array $settings ): array {
+	public static function problems( array $fields, array $settings, string $form_name = '', bool $general_enabled = true ): array {
 		$errors = [];
 		foreach ( $fields as $id => $field ) {
 			if ( ! is_array( $field ) ) {
@@ -78,8 +101,15 @@ final class Elementor_Validation {
 			}
 			$id    = (string) ( $field['id'] ?? $id );
 			$type  = (string) ( $field['type'] ?? 'text' );
+			if ( self::is_bt_salary( $id, $type, $form_name ) ) {
+				$problem = self::salary_problem( $field, $settings[ $id ] ?? [], $form_name, $general_enabled );
+				if ( '' !== $problem ) {
+					$errors[ $id ] = $problem;
+				}
+				continue;
+			}
 			$value = is_scalar( $field['value'] ?? null ) ? trim( (string) $field['value'] ) : '';
-			if ( '' === $value ) {
+			if ( '' === $value || ! $general_enabled ) {
 				continue;
 			}
 
@@ -108,6 +138,48 @@ final class Elementor_Validation {
 			}
 		}
 		return $errors;
+	}
+
+	private static function is_bt_salary( string $id, string $type, string $form_name ): bool {
+		return 'salary' === $id && 'number' === $type && in_array( $form_name, [ 'Connect with team form', 'Formulario de conexión con el equipo' ], true ) && self::is_bt_site();
+	}
+
+	/**
+	 * The salary as typed, without whitespace. Elementor's "value" is already
+	 * an intval() (999.99999999999999 → 1000), so read "raw_value" when it is there.
+	 *
+	 * @param array<string,mixed> $field
+	 * @return string|null null = not text (an array, or broken UTF-8)
+	 */
+	private static function salary_text( array $field ): ?string {
+		$raw = $field['raw_value'] ?? $field['value'] ?? '';
+		return is_scalar( $raw ) ? preg_replace( '/[\s\x{FEFF}]/u', '', (string) $raw ) : null;
+	}
+
+	/**
+	 * BT Law's yearly salary: at least 1000, and a required one may not be blank
+	 * (Elementor's own required check sees the 0 that intval() makes of a blank).
+	 *
+	 * @param array<string,mixed> $field
+	 * @param array<string,mixed> $settings
+	 */
+	private static function salary_problem( array $field, array $settings, string $form_name, bool $general_enabled ): string {
+		$message = 'Formulario de conexión con el equipo' === $form_name
+			? __( 'Por favor, indique su salario anual antes de impuestos (por ejemplo, 45,000).', 'bspe-connect' )
+			: __( 'Please enter your yearly salary before taxes (for example 45,000).', 'bspe-connect' );
+		$text = self::salary_text( $field );
+		if ( '' === $text ) {
+			return empty( $field['required'] ) ? '' : $message;
+		}
+		$clean = str_replace( [ '$', ',' ], '', (string) $text );
+		if ( ! preg_match( '/^-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/D', $clean ) ) {
+			return __( 'Please enter a number.', 'bspe-connect' );
+		}
+		// A comma not followed by three digits is a decimal comma: 999,99 is not 99999.
+		if ( Real_Value::below_one_thousand( $clean ) || preg_match( '/,(?![0-9]{3}(?![0-9]))/', (string) $text ) ) {
+			return $message;
+		}
+		return $general_enabled ? Real_Value::number_problem( $clean, self::number_setting( $settings['field_min'] ?? null ), self::number_setting( $settings['field_max'] ?? null ) ) : '';
 	}
 
 	/**

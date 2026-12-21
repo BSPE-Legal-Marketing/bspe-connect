@@ -35,6 +35,15 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Real_Value {
 
+	/** Compare a validated decimal with 1000 without floating-point rounding. */
+	public static function below_one_thousand( string $value ): bool {
+		if ( '-' === substr( $value, 0, 1 ) ) {
+			return true;
+		}
+		$integer = ltrim( explode( '.', $value, 2 )[0], '0' );
+		return strlen( $integer ) < 4;
+	}
+
 	/** Text kinds: plain text, a person's name, free-form words (textarea). */
 	public const TEXT  = 'text';
 	public const NAME  = 'name';
