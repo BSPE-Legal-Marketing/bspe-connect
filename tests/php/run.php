@@ -578,8 +578,8 @@ foreach ( [ true, false ] as $utility ) {
 		foreach ( [ '45000abc', '1e5', '$', '٤٥٠٠٠', "45000\xFF", [ '45000' ], [ '999.99999999999999' ], [ '1000', '1' ] ] as $raw ) {
 			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], 'Please enter a number.', 'BT raw salary is not a number: ' . json_encode( $raw, JSON_INVALID_UTF8_SUBSTITUTE ) . $tag );
 		}
-		foreach ( [ '1000' => 1000, '1000.00' => 1000, '1,000' => 1000, ' 45,000 ' => 45000, '$45,000' => 45000, "\u{00A0}45000" => 45000, '1,234,567.89' => 1234567, str_repeat( '9', 40 ) => PHP_INT_MAX ] as $raw => $amount ) {
-			eq( $submit_salary( [ 'salary' => (string) $raw ], $form ), [ '', $amount ], 'BT accepted salary reaches the actions whole: ' . $raw . $tag );
+		foreach ( [ '1000' => 1000, '1000.00' => 1000, '1,000' => 1000, ' 45,000 ' => 45000, '$45,000' => 45000, "\u{00A0}45000" => 45000, '1,234,567.89' => 1234567, str_repeat( '9', 40 ) => PHP_INT_MAX, str_repeat( '9', 400 ) => PHP_INT_MAX ] as $raw => $amount ) {
+			eq( $submit_salary( [ 'salary' => (string) $raw ], $form ), [ '', $amount ], 'BT accepted salary reaches the actions whole: ' . substr( (string) $raw, 0, 45 ) . $tag );
 		}
 		foreach ( $whitespace as $raw ) {
 			eq( $submit_salary( [ 'salary' => $raw ], $form )[0], $want, 'BT required blank salary refused: ' . json_encode( $raw ) . $tag );

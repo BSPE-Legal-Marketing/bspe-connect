@@ -69,12 +69,13 @@ final class Elementor_Validation {
 		}
 
 		// Elementor's intval() turns "1,000" into 1 and a blank into 0; give the actions the accepted answer.
+		// An accepted amount is never 0, but intval() gives 0 past 308 digits: use its usual cap.
 		foreach ( $fields as $id => $field ) {
 			if ( ! is_array( $field ) || isset( $errors['salary'] ) || ! self::is_bt_salary( (string) ( $field['id'] ?? $id ), (string) ( $field['type'] ?? '' ), $form_name ) || ! method_exists( $record, 'update_field' ) ) {
 				continue;
 			}
 			$text = self::salary_text( $field );
-			$record->update_field( $id, 'value', '' === $text ? '' : intval( str_replace( [ '$', ',' ], '', (string) $text ) ) );
+			$record->update_field( $id, 'value', '' === $text ? '' : ( intval( str_replace( [ '$', ',' ], '', (string) $text ) ) ?: PHP_INT_MAX ) );
 		}
 
 		if ( ! empty( $errors ) ) {
