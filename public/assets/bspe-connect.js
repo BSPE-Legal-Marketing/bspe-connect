@@ -31,6 +31,27 @@
 	var data = window.BSPE_CONNECT_DATA || {};
 	var bubbleData = data.bubble || {};
 
+	// ----- Optional GA4 lead event -------------------------------------
+	// This bridge is registered only for sites that opt in. A form_submit
+	// starts a fresh submission window; repeated form_success dispatches
+	// before the next submit still produce only one GA4 event.
+	(function initGa4GenerateLead() {
+		var enabled = !!data.ga4GenerateLead && data.ga4GenerateLead !== '0' && data.ga4GenerateLead !== 'false';
+		if (!enabled) { return; }
+
+		var sentForSubmission = false;
+		window.addEventListener('bspe:form_submit', function () {
+			sentForSubmission = false;
+		});
+		window.addEventListener('bspe:form_success', function () {
+			if (sentForSubmission || typeof window.gtag !== 'function') { return; }
+			sentForSubmission = true;
+			try {
+				window.gtag('event', 'generate_lead', { form_id: 'bspe_connect' });
+			} catch (e) { /* analytics must never affect the successful form state */ }
+		});
+	})();
+
 	var bar = root.querySelector('[data-bspe-bar]');
 	var bubble = root.querySelector('[data-bspe-bubble]');
 	var bubbleClose = bubble ? bubble.querySelector('[data-bspe-bubble-close]') : null;

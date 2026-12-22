@@ -213,18 +213,17 @@ final class Settings {
 				'button_icon_library' => 'fa-solid',  // none | fa-solid | fa-regular
 				'button_icon'         => 'comment-dots',
 			],
-			// Site-utility add-ons — small, opt-out features that don't
-			// belong to the contact-bar core. Each one is a single
-			// toggle plus optional sub-options. All default to true
-			// because this plugin only runs on BSPE-managed sites,
-			// so the defaults match the "BSPE installs everything"
-			// expectation.
+			// Site-utility add-ons — small features that don't belong to
+			// the contact-bar core. Most are opt-out on BSPE-managed sites;
+			// analytics integrations stay opt-in so an update never starts
+			// sending a new measurement event on an existing site.
 			'utilities'      => [
 				'qr_indexer'             => true,
 				'qr_size_px'             => 150,
 				'qr_max_width_px'        => 1240,
 				'external_links_new_tab' => true,
 				'hide_users_rest'        => true,
+				'ga4_generate_lead'       => false,
 				// Refuse placeholder answers (".", "-", "0", "xxx", $0,
 				// 0000000000) in Elementor Pro forms, the way the BSPE
 				// Connect form always does. See Elementor_Validation.
