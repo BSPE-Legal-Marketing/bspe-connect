@@ -201,6 +201,7 @@ final class Frontend {
 				'scrollThreshold'  => max( 0, (int) Settings::get( 'display.scroll_threshold', 0 ) ),
 				'hideOnScrollUp'   => (bool) Settings::get( 'display.hide_on_scroll_up', false ),
 				'mobileBreakpoint' => (int) Settings::get( 'display.mobile_breakpoint', 768 ),
+				'ga4GenerateLead'   => (bool) Settings::get( 'utilities.ga4_generate_lead', false ),
 				'ajaxUrl'          => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
 				'bubble'           => [
 					'enabled' => (bool) Settings::get( 'welcome_bubble.enabled', true ),

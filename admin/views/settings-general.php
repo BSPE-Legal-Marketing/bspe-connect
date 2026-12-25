@@ -186,7 +186,7 @@ Components::close_card();
 /* ----------------- Site utilities ----------------- */
 Components::open_card(
 	__( 'Site utilities', 'bspe-connect' ),
-	__( 'Optional extras that improve every BSPE Legal Marketing site. All on by default.', 'bspe-connect' )
+	__( 'Optional extras for BSPE Legal Marketing sites. Analytics integrations are off until enabled for that site.', 'bspe-connect' )
 );
 
 Components::row(
@@ -266,6 +266,18 @@ Components::row(
 	},
 	[
 		'description' => __( 'Stops a submission whose fields hold only "." "-" "0" "xxx", a $0 amount or a fake phone such as 0000000000, and asks the visitor for a real answer under that field, before Elementor emails it or sends it to Zapier / the CRM. The BSPE Connect form always applies the same rules.', 'bspe-connect' ),
+	]
+);
+
+Components::row(
+	__( 'GA4 lead event', 'bspe-connect' ),
+	static function () use ( $utilities ): void {
+		Components::toggle( 'bspe[utilities][ga4_generate_lead]', ! empty( $utilities['ga4_generate_lead'] ), [
+			'label' => __( 'Send <code>generate_lead</code> after a successful BSPE Connect form submission', 'bspe-connect' ),
+		] );
+	},
+	[
+		'description' => __( 'Off by default. Uses the site\'s existing Google tag (<code>window.gtag</code>) and sends <code>form_id: bspe_connect</code>. BSPE Connect does not load Google Analytics.', 'bspe-connect' ),
 	]
 );
 

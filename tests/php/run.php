@@ -229,6 +229,16 @@ eq( count( Form_Api::revisions() ), 2, 'restore itself is revisioned' );
 
 /* ---------- API: settings patch through the tab sanitizers */
 $before = Settings::all();
+eq( $before['utilities']['ga4_generate_lead'], false, 'GA4 generate_lead defaults off' );
+$r = Form_Api::route_patch_settings( new WP_REST_Request( [ 'patch' => [ 'utilities' => [ 'ga4_generate_lead' => true ] ], 'dry_run' => true ] ) );
+check( $r instanceof WP_REST_Response && true === $r->data['dry_run'] && false === $r->data['applied'], 'GA4 setting dry run does not apply' );
+eq( Settings::get( 'utilities.ga4_generate_lead' ), false, 'GA4 setting stays off after dry run' );
+$r = Form_Api::route_patch_settings( new WP_REST_Request( [ 'patch' => [ 'utilities' => [ 'ga4_generate_lead' => true ] ] ] ) );
+check( $r instanceof WP_REST_Response && $r->data['applied'], 'GA4 setting patch applied' );
+eq( Settings::get( 'utilities.ga4_generate_lead' ), true, 'GA4 setting sanitized on' );
+$r = Form_Api::route_patch_settings( new WP_REST_Request( [ 'patch' => [ 'utilities' => [ 'ga4_generate_lead' => false ] ] ] ) );
+check( $r instanceof WP_REST_Response && $r->data['applied'], 'GA4 setting can be patched off' );
+eq( Settings::get( 'utilities.ga4_generate_lead' ), false, 'GA4 setting sanitized off' );
 $r = Form_Api::route_patch_settings( new WP_REST_Request( [ 'patch' => [ 'buttons' => [ 'call' => [ 'phone' => '(512) 555-0100' ] ], 'welcome_bubble' => [ 'heading' => 'Hi <b>there</b>' ] ] ] ) );
 check( $r instanceof WP_REST_Response && $r->data['applied'], 'settings patch applied: ' . json_encode( $r->data ?? $r ) );
 $after = Settings::all();

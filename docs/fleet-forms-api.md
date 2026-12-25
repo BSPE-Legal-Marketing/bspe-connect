@@ -85,6 +85,7 @@ Field properties: `key` (a-z, 0-9, _; starts with a letter; unique; max 40 chara
 - The form posts a hidden `bspe_form_sig`. A visitor on a page cached before the change gets "This form was just updated. Please refresh the page" (HTTP 409 from admin-ajax) instead of a lost lead. A `Submission from a stale cached form refused` line in the plugin's Logs tab means a cache was not purged.
 - `mode: "custom"` with an empty custom form saves but warns. Visitors keep seeing the standard form until it has a visible field.
 - `POST /settings` sections: `enabled` (bool), `welcome_bubble`, `display`, `utilities`, `buttons`, `form`, `design`, `display_rules`, `diagnostics`, `in_post_widget`, `chat`, `privacy`. Each patch is merged over the current section, then run through the **same sanitizer as the wp-admin tab**, so omitted keys keep their value. `form.mode` and `form.custom` are refused here; use `POST /form`. Sending back `"__redacted__"` for `form.antispam.turnstile_secret_key` keeps the stored secret.
+- GA4 lead tracking is the boolean `utilities.ga4_generate_lead` (default `false`). Turn it on for one site with `connect_patch_settings` and `patch: { "utilities": { "ga4_generate_lead": true } }`; dry-run first, then apply with `dry_run: false` and `confirm: true`.
 
 ## 4. MCP tools to add
 

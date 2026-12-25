@@ -4,7 +4,7 @@ Tags: contact, lead-capture, mobile, law-firm
 Requires at least: 6.0
 Tested up to: 6.6
 Requires PHP: 8.0
-Stable tag: 3.10.5
+Stable tag: 3.10.6
 License: Proprietary
 
 Mobile contact bar with lead capture for BSPE Legal Marketing client sites.
@@ -47,6 +47,8 @@ notice on your Plugins page. Click **Update** to install.
 Reach out to BSPE Legal Marketing through your usual channel.
 
 == Changelog ==
+
+= 3.10.6 = Optional per-site GA4 lead tracking. A new General, Site utilities switch (off by default) sends one generate_lead event with form_id bspe_connect after each successful BSPE Connect form submission, using the site's existing gtag.
 
 = 3.10.5 = Lead emails can carry one "Likely source: <source> - page <landing URL>" line under "Submitted from", and the lead is counted by source. It appears only on sites where the BSPE Connector (0.63.0+) has lead source switched on, a switch only BSPE controls; everywhere else the email is unchanged. Nothing new is stored by this plugin.
 
